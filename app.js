@@ -229,6 +229,12 @@ function verdictOf(r) {
   const vs = r.vs != null && r.sig !== 'N' ? (r.vs <= -3 ? (ar ? 'أقل من مستواه المعتاد بـ' : 'Below its usual level by ') + Math.abs(r.vs) + '%' : r.vs >= 3 ? (ar ? 'أعلى من مستواه المعتاد بـ' : 'Above its usual level by ') + r.vs + '%' : (ar ? 'قريب من مستواه المعتاد' : 'Near its usual level')) : '';
   return { cls, head: parts.join(' · '), why, vs, disc: ar ? 'تحليل حركة سعر، مش نصيحة ولا ضمان' : 'Price-action analysis, not advice, not a guarantee' };
 }
+const ADJ_MEMO = {};
+function hasAdjOld(id) {
+  if (id in ADJ_MEMO) return ADJ_MEMO[id]; const D = window.EGX_DATA && window.EGX_DATA[id]; if (!D) return false;
+  const bad = (v) => v >= 2 && v < 1000 && Math.abs(v * 100 - Math.round(v * 100)) > 0.011;
+  return (ADJ_MEMO[id] = D.rows.some(r => bad(r[1]) || bad(r[2]) || bad(r[3]) || bad(r[4])));
+}
 function renderStrip(m, b, intra, warn) {
   const box = document.getElementById('srcStrip'); if (!box) return; const ar = lang === 'ar', ml = window.EGX_MARKET_LAST;
   const chip = (txt, c, tip) => { const s = el('span', { class: 'sc ' + (c || '') }, txt); if (tip) s.title = tip; return s; };
@@ -259,6 +265,7 @@ function renderStrip(m, b, intra, warn) {
   box.innerHTML = ''; box.append(el('div', { class: 'srow' }, badge));
   const v = verdictOf(window.EGX_SCAN && window.EGX_SCAN.rows.find(x => x.id === S.sym));
   if (v && !intra) { const vc = chip(v.head, v.cls, v.disc); vc.classList.add('main'); box.append(el('div', { class: 'srow vrow' }, vc), el('div', { class: 'vwhy' }, [v.why, v.vs].filter(Boolean).join(' · ') + ' ⓘ ' + v.disc)); }
+  if (!intra && hasAdjOld(S.sym)) box.append(el('div', { class: 'vwhy' }, ar ? 'التاريخ القديم قد يكون معدّلًا من المصدر' : 'Older history may be adjusted by the source'));
 }
 function updStamp() {
   try {
