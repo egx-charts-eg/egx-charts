@@ -89,14 +89,25 @@ async function derived(isin) {
   const rr = clean(rows, CS); const sp = fitSplits(rr, getSplits(x));
   return rr.length >= 30 ? { rows: rr, src: 'hourly', splits: sp, divs: divFactors(x, rr, sp) } : null;
 }
+// Yahoo's daily and hourly bars are snapshots taken before the closing auction, so their last close can be a few percent off the official close.
+// Yahoo's own quote for the same instrument carries the final price: when it is from the same session and inside that day's range, it replaces the last close (same source, no outside data).
+const FIX = { n: 0 };
+async function fixLastClose(res, isin) {
+  if (!res || !isin || !res.rows.length) return;
+  const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=1d&interval=60m`);
+  const mt = j?.chart?.result?.[0]?.meta; if (!mt || !(mt.regularMarketPrice > 0) || !mt.regularMarketTime) return;
+  const L = res.rows[res.rows.length - 1], p = r3(mt.regularMarketPrice);
+  if (cairoDate(mt.regularMarketTime) !== L[0] || p === L[4] || p < L[3] || p > L[2]) return;
+  res.fix = L[4]; L[4] = p; FIX.n++;
+}
 const meta = []; const results = new Map(); let idx = 0;
 async function worker() {
   while (idx < U.length) {
     const u = U[idx++]; const file = new URL(u.id + '.js', out);
     let res = null;
     if (only.length && !only.includes(u.id)) { if (fs.existsSync(file)) { const m = fs.readFileSync(file, 'utf8').match(/"src":"(\w+)"/); res = { keep: true, src: m ? m[1] : 'daily' }; } }
-    else { res = u.daily ? await daily(u.id) : null; if (!res && u.isin) res = await derived(u.isin); }
-    if (res && !res.keep) { fs.writeFileSync(file, `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify({ currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] })};`); res = { src: res.src, last: res.rows.length ? res.rows[res.rows.length - 1] : null, splits: res.splits }; }
+    else { res = u.daily ? await daily(u.id) : null; if (!res && u.isin) res = await derived(u.isin); await fixLastClose(res, u.isin); }
+    if (res && !res.keep) { fs.writeFileSync(file, `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify({ currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] })};`); res = { src: res.src, last: res.rows.length ? res.rows[res.rows.length - 1] : null, splits: res.splits, fix: res.fix, full: res.fix != null ? { currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] } : null }; }
     results.set(u.id, res);
     await new Promise(r => setTimeout(r, 120));
   }
@@ -113,7 +124,10 @@ let tv = {};
 try { const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close'], range: [0, 1000] }) })).json(); for (const d of j.data) tv[d.d[0]] = d.d[1]; } catch (e) { console.log('tv check unavailable', e.message); }
 const report = { stale: [], diverge: [], old: [] };
 for (const u of U) {
-  const res = results.get(u.id); const m = { id: u.id, en: u.en, ar: u.ar, secEn: u.secEn, secAr: u.secAr, src: res ? res.src : null };
+  const res = results.get(u.id);
+  // The final-quote fix only holds for the latest session; for a stock that did not trade then, keep the original bar close.
+  if (res && res.fix != null && res.last && res.last[0] !== marketLast) { res.last[4] = res.fix; fs.writeFileSync(new URL(u.id + '.js', out), `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify(res.full)};`); FIX.n--; }
+  const m = { id: u.id, en: u.en, ar: u.ar, secEn: u.secEn, secAr: u.secAr, src: res ? res.src : null };
   if (res && !res.keep) {
     const last = lastOf(res); m.last = last;
     if (!last) { m.src = null; m.stale = ''; report.stale.push(u.id + ' no real trades'); }
@@ -122,6 +136,7 @@ for (const u of U) {
     else {
       const sp = res.splits || [], af = (d) => { let f = 1; for (const q of sp) if (q[0] > d) f *= q[1]; return f; };
       const L = res.last;
+      if (tv[u.id] > 0 && last !== marketLast && Math.abs(res.last[4] / tv[u.id] - 1) <= 0.005) m.chk = 1;
       if (tv[u.id] > 0 && last === marketLast) { const gap = (L[4] / af(L[0])) / tv[u.id] - 1; m.chk = Math.abs(gap) <= 0.005 ? 1 : 0; if (Math.abs(gap) > 0.2) { m.src = null; m.bad = 1; report.stale.push(u.id + ' scale mismatch vs second source ' + L[4] + ' vs ' + tv[u.id]); } else if (!m.chk) { m.gap = Math.round(gap * 1e4) / 1e4; report.diverge.push(u.id + ' ' + L[4] + ' vs ' + tv[u.id]); } }
     }
   }
@@ -130,6 +145,7 @@ for (const u of U) {
 }
 fs.writeFileSync(new URL('./symbols.js', out), `window.EGX_SYMBOLS=${JSON.stringify(meta)};window.EGX_FETCHED=${JSON.stringify(new Date().toISOString())};window.EGX_MARKET_LAST=${JSON.stringify(marketLast)};`);
 fs.writeFileSync('/tmp/egx-report.json', JSON.stringify({ marketLast, CS, ...report }, null, 1));
+console.log('last close taken from the final quote:', FIX.n);
 console.log('listed', U.length, 'with data', meta.filter(m => m.src).length, 'derived', meta.filter(m => m.src === 'hourly').length, 'no data', meta.filter(m => !m.src).length, 'stale', report.stale.length, 'marketLast', marketLast, 'clean', JSON.stringify(CS));
 
 // Entry verdict (price action only). E = enter now, W = wait, A = avoid, N = not available (data not verified). Uses split-adjusted daily bars.
