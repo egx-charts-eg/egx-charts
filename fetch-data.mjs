@@ -30,14 +30,26 @@ function fitSplits(rows, list) {
 }
 // Cleaning: no-trade bars (volume 0) are not candles; the 2011 closure window and isolated wrong-scale rows are corrupt; OHLC must be consistent.
 const CLOSURE = ['2011-01-27', '2011-03-22'];
+// Transitional bars: around a split / rights issue the source re-prices the last few sessions BEFORE the ex-date to the new price scale (prices with more than 2 decimals,
+// which cannot be real EGX prints), while older bars stay as traded. Those bars are not as-traded prices, so they are dropped (a gap), never rebuilt.
+const odd = (r) => [r[1], r[2], r[3], r[4]].some(v => v >= 2 && v < 1000 && Math.abs(v * 100 - Math.round(v * 100)) > 0.011);
+function dropTransit(rows, st) {
+  const F = rows.map(odd), drop = new Set(); let s = -1;
+  for (let i = 0; i <= rows.length; i++) {
+    if (F[i] && s < 0) s = i;
+    if (!F[i] && s >= 0) { const a = s, b = i - 1; s = -1; if (a < 1 || b >= rows.length - 1 || b - a + 1 > 20) continue; const q = rows[a - 1][4] / rows[a][4]; if (q >= 1.25 || q <= 0.8) { for (let k = a; k <= b; k++) drop.add(k); } }
+  }
+  st.transit = (st.transit || 0) + drop.size; return drop.size ? rows.filter((_, i) => !drop.has(i)) : rows;
+}
 function clean(rows, st) {
   let a = rows.filter(r => r[5] > 0 && !(r[0] >= CLOSURE[0] && r[0] <= CLOSURE[1])); st.zero += rows.length - a.length;
-  const keep = [];
+  let keep = [];
   for (let i = 0; i < a.length; i++) {
     const p = keep.length ? keep[keep.length - 1][4] : null, n = a[i + 1] ? a[i + 1][4] : null, c = a[i][4];
     if (p && n) { const lo = Math.min(p, n), hi = Math.max(p, n); if (hi / lo < 1.25 && (c / hi > 2 || c / lo < 0.5)) { st.spike++; continue; } }
     keep.push(a[i]);
   }
+  keep = dropTransit(keep, st);
   let prevC = null;
   for (const r of keep) {
     let [d, o, h, l, c, v] = r; const isLast = r === keep[keep.length - 1];
@@ -60,7 +72,7 @@ function divFactors(x, rows, splits) {
   }
   return out.sort((a, b) => a[0] < b[0] ? -1 : 1);
 }
-const CS = { zero: 0, spike: 0, openClamp: 0, rangeWiden: 0 };
+const CS = { zero: 0, spike: 0, openClamp: 0, rangeWiden: 0, transit: 0 };
 async function getJson(url) { for (let k = 0; k < 3; k++) { try { const r = await fetch(url, H); return await r.json(); } catch { await new Promise(r => setTimeout(r, 800)); } } return null; }
 async function daily(tk) {
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${tk}.CA?period1=1230768000&period2=${Math.floor(Date.now() / 1000) + 86400}&interval=1d&events=div%2Csplits`);
