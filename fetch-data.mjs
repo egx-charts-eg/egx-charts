@@ -132,6 +132,29 @@ fs.writeFileSync(new URL('./symbols.js', out), `window.EGX_SYMBOLS=${JSON.string
 fs.writeFileSync('/tmp/egx-report.json', JSON.stringify({ marketLast, CS, ...report }, null, 1));
 console.log('listed', U.length, 'with data', meta.filter(m => m.src).length, 'derived', meta.filter(m => m.src === 'hourly').length, 'no data', meta.filter(m => !m.src).length, 'stale', report.stale.length, 'marketLast', marketLast, 'clean', JSON.stringify(CS));
 
+// Entry verdict (price action only). E = enter now, W = wait, A = avoid, N = not available (data not verified). Uses split-adjusted daily bars.
+function verdict(daily, c, s50, s200, rsi, m, turn, marketLast) {
+  const n = daily.length, last = c[n - 1], hi = daily.map(b => b.high), lo = daily.map(b => b.low);
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  if (m.chk !== 1 || m.old || daily[n - 1].time !== marketLast) return { sig: 'N', why: 'unv' };
+  if (turn != null && turn < 300000) return { sig: 'N', why: 'liq' };
+  let tr = 0; for (let i = n - 14; i < n; i++) tr += Math.max(hi[i] - lo[i], Math.abs(hi[i] - c[i - 1]), Math.abs(lo[i] - c[i - 1])); const atr = tr / 14;
+  const ret21 = last / c[n - 22] - 1;
+  const down = (s200 != null && s50 < s200 && last < s50) || ret21 < -0.18;
+  if (down) return { sig: 'A', why: 'down' };
+  // supports: pivot lows (3 bars each side) in the last 90 sessions, below the price and within 20% of it; take the one closest below the price
+  let sup = null; for (let i = n - 90; i <= n - 4; i++) { if (i < 3) continue; let ok = true; for (let k = i - 3; k <= i + 3; k++) if (lo[k] < lo[i]) { ok = false; break; } if (ok && lo[i] <= last * 0.995 && lo[i] >= last * 0.8 && (sup == null || lo[i] > sup)) sup = lo[i]; }
+  const low20 = Math.min(...lo.slice(n - 21, n - 1)); if (last < low20 * 0.99) return { sig: 'A', why: 'brk' };
+  if (sup == null) return { sig: 'W', why: 'nosup' };
+  const zlo = sup, zhi = Math.min(sup + 0.6 * atr, last), stop = sup - 0.5 * atr, hi60 = Math.max(...hi.slice(n - 60)), tgt = hi60 > last * 1.04 ? Math.min(hi60, last * 1.2, last + 5 * atr) : last + 2 * atr;
+  const rr = (tgt - last) / Math.max(last - stop, 1e-9), inZone = last <= sup + 0.6 * atr * 1.5, up = last >= c[n - 2];
+  const md = [...c.slice(n - 60)].sort((a, b) => a - b)[30], dd = (tgt - last) / atr, days = Math.max(3, Math.min(30, Math.round(dd * dd)));
+  const base = { vs: Math.round((last / md - 1) * 1000) / 10, days, zlo: r4(zlo), zhi: r4(Math.max(zhi, zlo)), stop: r4(stop), tgt: r4(tgt), rr: Math.round(rr * 10) / 10 };
+  if (inZone && up && rr >= 1.5 && rsi != null && rsi < 55) return { sig: 'E', why: 'sup', ...base };
+  if (inZone) return { sig: 'W', why: up ? 'rr' : 'conf', ...base };
+  return { sig: 'W', why: 'pull', ...base, zhi: r4(sup + 0.6 * atr) };
+}
+
 // Precomputed screener rows (same numbers as the in-browser scan, split-adjusted) so the scanner tab opens instantly.
 try {
   const vm = await import('vm');
@@ -147,7 +170,9 @@ try {
     const c = daily.map(b => b.close), last = c[n - 1], ret = (k) => n > k ? last / c[n - 1 - k] - 1 : null;
     const y = daily.slice(-252), hi = Math.max(...y.map(b => b.high)), v30 = daily.slice(-30), turn = v30.reduce((a, b) => a + b.volume * b.close, 0) / v30.length;
     const unc = sp.some(q => q[2] === 'auto' && q[0] >= daily[Math.max(0, n - 252)].time);
-    rows.push({ id: m.id, last, date: daily[n - 1].time, unc: unc ? 1 : 0, unv: m.chk === 0 ? 1 : 0, d1: ret(1), m1: ret(21), y1: ret(252), rsi: TA.rsi(c, 14)[n - 1], fromHi: last / hi - 1, turn: m.src === 'hourly' ? null : turn, s50: TA.sma(c, 50)[n - 1], s200: TA.sma(c, 200)[n - 1] });
+    let vd = verdict(daily, c, TA.sma(c, 50)[n - 1], TA.sma(c, 200)[n - 1], TA.rsi(c, 14)[n - 1], m, turn, marketLast);
+    if (unc && vd.sig !== 'A') vd = { sig: 'N', why: 'unv' };
+    rows.push({ id: m.id, last, date: daily[n - 1].time, ...vd, unc: unc ? 1 : 0, unv: m.chk === 0 ? 1 : 0, d1: ret(1), m1: ret(21), y1: ret(252), rsi: TA.rsi(c, 14)[n - 1], fromHi: last / hi - 1, turn: m.src === 'hourly' ? null : turn, s50: TA.sma(c, 50)[n - 1], s200: TA.sma(c, 200)[n - 1] });
   }
   fs.writeFileSync(new URL('./scan.js', out), `window.EGX_SCAN=${JSON.stringify({ adj: true, div: false, fetched: new Date().toISOString(), rows })};`);
   console.log('scan rows', rows.length);

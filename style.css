@@ -139,3 +139,5 @@ body.drawing .plg{pointer-events:none}
 #srcStrip .sdet{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 #srcStrip .sdet[hidden]{display:none}
 @media(max-width:800px){#srcStrip{overflow-x:visible;flex-wrap:wrap}}
+
+#srcStrip .vrow{margin-top:4px}#srcStrip .vwhy{font-size:11px;color:var(--mut);margin-top:3px;white-space:normal}

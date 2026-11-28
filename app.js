@@ -10,7 +10,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem('egx.' + k
 
 /* ---------------- i18n ---------------- */
 const I18N = {
-  ar: { search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
+  ar: { opp: 'فرص', search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
     add: 'إضافة', compare: 'مقارنة / نسبة سهم لسهم آخر', cmpPh: 'رمز السهم الثاني (مثال ETEL)', apply: 'تطبيق', cmpHint: 'بيرسم النسبة (سعر السهم ÷ سعر السهم التاني) في نافذة جديدة، وبيحسب الارتباط في الإحصائيات.',
     load: 'تحميل', run: 'تشغيل', save: 'حفظ', clearOut: 'مسح', autorun: 'تشغيل تلقائي', apiTitle: 'توثيق واجهة السكربت',
     undo: 'تراجع', clearAll: 'مسح الكل', drawHint: 'اختار أداة من الشريط الجانبي واضغط نقطتين على الشارت. اضغط على رسمة لتحديدها ثم Delete لمسحها. Esc للإلغاء.',
@@ -21,7 +21,7 @@ const I18N = {
     noIntra: 'لا توجد بيانات داخل اليوم لهذا السهم', alerts: 'تنبيهات', aboutTxt: 'الرسوم البيانية بواسطة', tf: { '15m': '15 دقيقة', '1h': 'ساعة', '2h': 'ساعتان', '3h': '3 ساعات', '4h': '4 ساعات', D: 'يوم', W: 'أسبوع', M: 'شهر', Q: 'ربع', Y: 'سنة' }, types: { candle: 'شموع', bar: 'أعمدة', line: 'خط', area: 'مساحة' },
     stat: { last: 'آخر سعر', date: 'آخر تاريخ بيانات', since: 'أول تاريخ بيانات', d1: 'يومي', w1: 'أسبوع (5 جلسات)', m1: 'شهر (21)', m3: '3 شهور (63)', m6: '6 شهور (126)', y1: 'سنة (252)', ytd: 'منذ بداية السنة', hi: 'أعلى سعر 52 أسبوع', lo: 'أقل سعر 52 أسبوع', fromHi: 'البعد عن القمة', fromLo: 'البعد عن القاع', avgVol: 'متوسط الحجم 30 يوم', turn: 'متوسط قيمة التداول 30 يوم (جنيه)', vol: 'التذبذب السنوي', dd: 'أقصى تراجع (سنة)', rsi: 'RSI(14)', atr: 'ATR(14) كنسبة', trend: 'الاتجاه', up: 'صاعد (50 > 200)', down: 'هابط (50 < 200)', ratio: 'النسبة الحالية', ratioPct: 'مكان النسبة في آخر سنة', corr: 'الارتباط (60 جلسة)', corr1: 'الارتباط (سنة)', cmp: 'مقارنة مع', note: 'مفيش نسب مالية (P/E مثلاً) في المصدر المجاني. تقدر تحسب أي نسبة سعرية بالسكربت.' },
     cols: { sym: 'الرمز', trend: 'الاتجاه' }, filters: ['الكل', 'RSI أقل من 30', 'RSI أكبر من 70', 'قريب من القمة (أقل من 5%)', 'صاعد (50>200)', 'هابط (50<200)', 'المفضلة فقط ★'] },
-  en: { search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
+  en: { opp: 'Opportunities', search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
     add: 'Add', compare: 'Compare / ratio to another stock', cmpPh: 'Second symbol (e.g. ETEL)', apply: 'Apply', cmpHint: 'Plots price ratio (this ÷ other) in its own pane and adds correlation to Stats.',
     load: 'Load', run: 'Run', save: 'Save', clearOut: 'Clear', autorun: 'Auto-run', apiTitle: 'Script API reference',
     undo: 'Undo', clearAll: 'Clear all', drawHint: 'Pick a tool on the left and click two points on the chart. Click a drawing to select it, Delete removes it. Esc cancels.',
@@ -216,6 +216,19 @@ async function setSymbol(id, keepRange) {
 function setName() { const m = symMap[S.sym]; if (m) $('#symName').textContent = (BADDATA[S.sym] ? '⚠ ' : '') + (lang === 'ar' ? m.ar : m.en) + ' · ' + (lang === 'ar' ? m.secAr : m.secEn) + (m.src === 'hourly' ? (lang === 'ar' ? ' · (يومي مشتق من بيانات الساعة)' : ' · (daily derived from hourly)') : '') + (!m.src ? (lang === 'ar' ? ' · لا توجد بيانات أسعار' : ' · no price data') : ''); }
 const BADDATA = {};
 
+
+const VW = { unv: ['بيانات غير مؤكدة، مفيش تحليل', 'Data not verified, no verdict'], liq: ['سيولة ضعيفة، مفيش تحليل', 'Too illiquid for a verdict'], down: ['اتجاه هابط، الأفضل تبعد', 'Downtrend, better to stay out'], brk: ['كسر الدعم الأخير', 'Broke its recent support'], nosup: ['مفيش دعم واضح قريب', 'No clear support nearby'], conf: ['على الدعم لكن لسه مفيش إغلاق أخضر', 'At support, wait for a green close'], rr: ['قريب من الدعم لكن العائد مش كفاية', 'Near support but reward is too small'], pull: ['السعر فوق منطقة الدخول، استنى تراجع', 'Price is above the entry zone, wait for a pullback'], sup: ['السعر عند دعم قوي وبدأ يثبت', 'Price sits on support and is stabilising'] };
+function verdictOf(r) {
+  if (!r || !r.sig) return null; const ar = lang === 'ar', L = (x) => x[ar ? 0 : 1], f = (x) => x == null ? '' : +(+x).toFixed(x < 10 ? 3 : 2);
+  const why = L(VW[r.why] || ['', '']);
+  const lbl = { E: ['🟢 ادخل', '🟢 Enter'], W: ['🟡 استنى', '🟡 Wait'], A: ['🔴 ابعد', '🔴 Avoid'], N: ['⚪ غير متاح', '⚪ No verdict'] }[r.sig];
+  const cls = { E: 'ok', W: 'warn', A: 'bad', N: '' }[r.sig];
+  const zone = r.zlo != null ? (r.sig === 'E' ? '' : '') + f(r.zlo) + ' – ' + f(r.zhi) : '';
+  let parts = [L(lbl)];
+  if (r.sig === 'E' || r.sig === 'W') { parts.push((ar ? 'دخول ' : 'entry ') + zone); if (r.tgt) parts.push((ar ? 'هدف ' : 'target ') + f(r.tgt), (ar ? 'وقف ' : 'stop ') + f(r.stop), '~' + r.days + (ar ? ' يوم' : ' days')); }
+  const vs = r.vs != null && r.sig !== 'N' ? (r.vs <= -3 ? (ar ? 'أقل من مستواه المعتاد بـ' : 'Below its usual level by ') + Math.abs(r.vs) + '%' : r.vs >= 3 ? (ar ? 'أعلى من مستواه المعتاد بـ' : 'Above its usual level by ') + r.vs + '%' : (ar ? 'قريب من مستواه المعتاد' : 'Near its usual level')) : '';
+  return { cls, head: parts.join(' · '), why, vs, disc: ar ? 'تحليل حركة سعر، مش نصيحة ولا ضمان' : 'Price-action analysis, not advice, not a guarantee' };
+}
 function renderStrip(m, b, intra, warn) {
   const box = document.getElementById('srcStrip'); if (!box) return; const ar = lang === 'ar', ml = window.EGX_MARKET_LAST;
   const chip = (txt, c, tip) => { const s = el('span', { class: 'sc ' + (c || '') }, txt); if (tip) s.title = tip; return s; };
@@ -244,6 +257,8 @@ function renderStrip(m, b, intra, warn) {
   else badge = chip(ar ? '⚠ غير مؤكد، راجع السمسرة' : '⚠ Unverified, check your broker', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
   badge.classList.add('main');
   box.innerHTML = ''; box.append(el('div', { class: 'srow' }, badge));
+  const v = verdictOf(window.EGX_SCAN && window.EGX_SCAN.rows.find(x => x.id === S.sym));
+  if (v && !intra) { const vc = chip(v.head, v.cls, v.disc); vc.classList.add('main'); box.append(el('div', { class: 'srow vrow' }, vc), el('div', { class: 'vwhy' }, [v.why, v.vs].filter(Boolean).join(' · ') + ' ⓘ ' + v.disc)); }
 }
 function updStamp() {
   try {
@@ -312,7 +327,7 @@ $('#rangeSel').onchange = (e) => { S.range = +e.target.value; store.set('range',
 $('#logScale').checked = S.log; $('#logScale').onchange = (e) => { S.log = e.target.checked; store.set('log', S.log); chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal }); redrawSoon(); };
 chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal });
 $('#langBtn').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; store.set('lang', lang); applyLang(); };
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); if (b.dataset.tab === 'opp') renderOpp(); });
 $('#cmpBtn').onclick = async () => { const id = $('#cmpInput').value.toUpperCase().trim(); if (!symMap[id]) return; S.cmp = id; S.cmpDaily = await loadDaily(id); rebuildExtras(); renderStats(); };
 $('#cmpClr').onclick = () => { S.cmp = null; S.cmpDaily = null; $('#cmpInput').value = ''; rebuildExtras(); renderStats(); };
 
@@ -1037,3 +1052,13 @@ cv.addEventListener('pointerdown', (e) => { if (S.tool !== 'brush') return; cons
 cv.addEventListener('pointermove', (e) => { if (!brushing) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, lp = toPx(pending.pts.at(-1)); if (lp && Math.hypot(lp.x - x, lp.y - y) < 3) return; const pt = noMagnetPx(x, y); if (pt) { pending.pts.push(pt); hover = pt; } });
 const endBrush = () => { if (!brushing) return; brushing = false; if (pending && pending.pts.length > 1) { loadDrawings().push({ type: 'brush', pts: pending.pts, color: S.color }); saveDrawings(); renderDrawList(); } pending = null; hover = null; setTool('cursor'); };
 cv.addEventListener('pointerup', endBrush); cv.addEventListener('pointercancel', endBrush);
+
+function renderOpp() {
+  const box = $('#oppBox'), ar = lang === 'ar', R = (window.EGX_SCAN && window.EGX_SCAN.rows) || []; box.innerHTML = '';
+  const E = R.filter(r => r.sig === 'E').sort((x, y) => y.rr - x.rr), W = R.filter(r => r.sig === 'W' && r.why !== 'nosup' && r.zhi != null && r.last <= r.zhi * 1.04).sort((x, y) => y.rr - x.rr).slice(0, 15);
+  box.append(el('div', { class: 'hint' }, (ar ? 'تحليل حركة سعر، مش نصيحة ولا ضمان. الأسهم المؤكدة بياناتها بس.' : 'Price-action analysis, not advice, not a guarantee. Verified-data stocks only.')));
+  const tbl = (rows, title) => { if (!rows.length) return; box.append(el('h4', {}, title + ' (' + rows.length + ')')); const t = el('table', { class: 'tbl' }, el('tr', {}, ...[ar ? 'السهم' : 'Symbol', ar ? 'السعر' : 'Price', ar ? 'دخول' : 'Entry', ar ? 'هدف' : 'Target', ar ? 'وقف' : 'Stop', ar ? 'أيام' : 'Days', ar ? 'مقابل المعتاد' : 'vs usual'].map(x => el('th', {}, x))));
+    rows.forEach(r => { const v = verdictOf(r); t.append(el('tr', { class: 'clk', title: v.why, onclick: () => { setSymbol(r.id); hidePanel(); } }, el('td', {}, r.id), el('td', {}, '' + r.last), el('td', {}, r.zlo + '–' + r.zhi), el('td', {}, '' + r.tgt), el('td', {}, '' + r.stop), el('td', {}, '~' + r.days), el('td', {}, (r.vs > 0 ? '+' : '') + r.vs + '%'))); }); box.append(t); };
+  tbl(E, ar ? '🟢 ادخل دلوقتي' : '🟢 Enter now'); tbl(W, ar ? '🟡 قريب من الدخول' : '🟡 Close to entry zone');
+  if (!E.length && !W.length) box.append(el('div', { class: 'hint' }, ar ? 'مفيش فرص واضحة النهاردة' : 'No clear opportunities today'));
+}
