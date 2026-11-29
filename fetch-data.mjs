@@ -12,7 +12,7 @@ const cairoDate = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Ca
 // EGX trades Sunday to Thursday, 10:00 to 14:30 Cairo. The pipeline needs a closed market: during the session today's bar is
 // incomplete and the second source quotes live prices, so a refresh would replace verified closes with numbers nobody can confirm.
 // While the session is open, keep the data that is already deployed and let the push publish only the code change.
-const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { weekday: p.weekday, mins: m, open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895 }; };
+const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { weekday: p.weekday, mins: m, open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 885 }; };
 const clock = cairoClock();
 const todayCairo = cairoDate(Date.now() / 1000), SESSION = clock.open;
 if (clock.open) {
@@ -94,12 +94,13 @@ function divFactors(x, rows, splits) {
 }
 const CS = { zero: 0, spike: 0, openClamp: 0, rangeWiden: 0, transit: 0 };
 async function getJson(url) { for (let k = 0; k < 3; k++) { try { const r = await fetch(url, H); return await r.json(); } catch { await new Promise(r => setTimeout(r, 800)); } } return null; }
-async function daily(tk) {
+async function daily(tk, tvb) {
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${tk}.CA?period1=1230768000&period2=${Math.floor(Date.now() / 1000) + 86400}&interval=1d&events=div%2Csplits`);
   const x = j?.chart?.result?.[0]; if (!x?.timestamp || x.timestamp.length < 30) return null; const q = x.indicators.quote[0], m = new Map();
   x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null) return; const d = cairoDate(t); m.set(d, [d, r3(q.open[i]), r3(q.high[i]), r3(q.low[i]), r3(q.close[i]), q.volume[i] || 0]); });
+  let tvfill = null; if (tvb && !SESSION) { const ly = [...m.keys()].sort().pop(); if (ly && tvb.date === TVMAIN && tvb.date > ly && tvb.date <= todayCairo) { m.set(tvb.date, [tvb.date, r3(tvb.o), r3(tvb.h), r3(tvb.l), r3(tvb.c), tvb.v]); tvfill = tvb.date; } }
   const U1 = U.find(z => z.id === tk), sk = U1 && U1.skip; // known-bad window (e.g. rights-issue adjusted bars from the data source): dropped, shown as a gap
-  const rr = clean([...m.values()].filter(r => !(SESSION && r[0] >= todayCairo)).filter(r => !(sk && r[0] >= sk[0] && r[0] <= sk[1])).sort((a, b) => a[0] < b[0] ? -1 : 1), CS); const sp = fitSplits(rr, getSplits(x)); return { rows: rr, src: 'daily', splits: sp, divs: divFactors(x, rr, sp) };
+  const rr = clean([...m.values()].filter(r => !(SESSION && r[0] >= todayCairo)).filter(r => !(sk && r[0] >= sk[0] && r[0] <= sk[1])).sort((a, b) => a[0] < b[0] ? -1 : 1), CS); const sp = fitSplits(rr, getSplits(x)); return { rows: rr, src: 'daily', splits: sp, divs: divFactors(x, rr, sp), tvfill };
 }
 async function derived(isin) {
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=730d&interval=60m&events=div%2Csplits`);
@@ -120,14 +121,44 @@ async function fixLastClose(res, isin) {
   if (cairoDate(mt.regularMarketTime) !== L[0] || p === L[4] || p < L[3] || p > L[2]) return;
   res.fix = L[4]; L[4] = p; FIX.n++;
 }
+
+// Latest finished day from the second source (TradingView's public scanner) for stocks whose Yahoo daily row is still empty. The bar is used only when Yahoo has no bar for that
+// day and the session is over (after 14:45 Cairo, when the 15-minute delay has passed); it is verified against Yahoo's own final quote for the same stock (0.5%), else it stays unverified.
+const TVB = {}; let TVOK = false;
+const canFill = !SESSION && (clock.mins >= 885 || clock.mins < 600 || !['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(clock.weekday));
+if (canFill && !only.length) {
+  for (let a = 0; a < 3 && !TVOK; a++) {
+    try {
+      const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'open', 'high', 'low', 'close', 'volume', 'time'], range: [0, 1000] }) })).json();
+      for (const d of j.data || []) { const [n, o, h, l, c, v, t] = d.d; if (o > 0 && h > 0 && l > 0 && c > 0 && v > 0 && t > 0) TVB[n] = { date: cairoDate(t + 3 * 3600), o, h, l, c, v }; }
+      TVOK = Object.keys(TVB).length > 100;
+    } catch (e) { console.log('tv bars attempt', a + 1, 'failed:', e.message); }
+    if (!TVOK) await new Promise(r => setTimeout(r, 1500 * (a + 1)));
+  }
+  console.log('second source day bars', Object.keys(TVB).length, 'ok', TVOK);
+}
+const TVDATES = {}; for (const b of Object.values(TVB)) TVDATES[b.date] = (TVDATES[b.date] || 0) + 1;
+const TVMAIN = Object.entries(TVDATES).sort((a, b) => b[1] - a[1])[0]?.[0] || null; // only the newest common session day is used; stragglers with older bars are ignored
+console.log('second source bar dates', JSON.stringify(TVDATES), 'main', TVMAIN, 'canFill', canFill);
+// Which stocks were filled from the second source in the deployed copy (to log differences once Yahoo posts its own bar).
+let PREV = {};
+try { const t = await (await fetch('https://egx-charts-eg.github.io/egx-charts/data/symbols.js?t=' + Date.now(), H)).text(); const w0 = {}; new Function('window', t)(w0); for (const m of w0.EGX_SYMBOLS || []) if (m.tvf && m.last) PREV[m.id] = m.last; } catch { }
+async function tvVerify(res, isin) {
+  res.tvok = false; if (!isin) return;
+  const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=1d&interval=60m`);
+  const mt = j?.chart?.result?.[0]?.meta; if (!mt || !(mt.regularMarketPrice > 0) || !mt.regularMarketTime) return;
+  res.tvp = r3(mt.regularMarketPrice); const L = res.rows[res.rows.length - 1];
+  res.tvok = cairoDate(mt.regularMarketTime) === L[0] && Math.abs(L[4] / res.tvp - 1) <= 0.005;
+}
+const TVDIFF = [];
 const meta = []; const results = new Map(); let idx = 0;
 async function worker() {
   while (idx < U.length) {
     const u = U[idx++]; const file = new URL(u.id + '.js', out);
     let res = null;
     if (only.length && !only.includes(u.id)) { if (fs.existsSync(file)) { const m = fs.readFileSync(file, 'utf8').match(/"src":"(\w+)"/); res = { keep: true, src: m ? m[1] : 'daily' }; } }
-    else { res = u.daily ? await daily(u.id) : null; if (!res && u.isin) res = await derived(u.isin); await fixLastClose(res, u.isin); }
-    if (res && !res.keep) { fs.writeFileSync(file, `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify({ currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] })};`); res = { src: res.src, last: res.rows.length ? res.rows[res.rows.length - 1] : null, splits: res.splits, fix: res.fix, full: res.fix != null ? { currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] } : null }; }
+    else { res = u.daily ? await daily(u.id, TVB[u.id]) : null; if (!res && u.isin) res = await derived(u.isin); if (res && res.tvfill) await tvVerify(res, u.isin); else await fixLastClose(res, u.isin); }
+    if (res && !res.keep) { fs.writeFileSync(file, `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify({ currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] })};`); res = { src: res.src, last: res.rows.length ? res.rows[res.rows.length - 1] : null, splits: res.splits, fix: res.fix, tvfill: res.tvfill, tvok: res.tvok, tvp: res.tvp, full: res.fix != null ? { currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] } : null }; }
     results.set(u.id, res);
     await new Promise(r => setTimeout(r, 120));
   }
@@ -155,6 +186,17 @@ for (let a = 0; a < 3; a++) {
 }
 console.log('second source rows', Object.keys(tv).length);
 const report = { stale: [], diverge: [], old: [] };
+// When Yahoo posts its own bar for a day that was filled from the second source, Yahoo's bar wins; log how far apart they were.
+for (const [id, d] of Object.entries(PREV)) {
+  const res = results.get(id); if (!res || res.keep || res.tvfill) continue;
+  try {
+    const t = await (await fetch('https://egx-charts-eg.github.io/egx-charts/data/' + id + '.js?t=' + Date.now(), H)).text(); const w1 = {}; new Function('window', t)(w1);
+    const old = (w1.EGX_DATA[id].rows || []).find(r => r[0] === d); const w2 = {}; new Function('window', fs.readFileSync(new URL(id + '.js', out), 'utf8'))(w2); const y = (w2.EGX_DATA[id].rows || []).find(r => r[0] === d);
+    if (old && y) TVDIFF.push(id + ' ' + d + ' close ' + old[4] + '->' + y[4] + ' open ' + old[1] + '->' + y[1] + ' vol ' + old[5] + '->' + y[5]);
+  } catch { }
+}
+if (Object.keys(PREV).length) console.log('second-source bars replaced by Yahoo:', TVDIFF.length, 'of', Object.keys(PREV).length, TVDIFF.slice(0, 40).join(' | '));
+
 for (const u of U) {
   const res = results.get(u.id);
   // The final-quote fix only holds for the latest session; for a stock that did not trade then, keep the original bar close.
@@ -168,8 +210,9 @@ for (const u of U) {
     else {
       const sp = res.splits || [], af = (d) => { let f = 1; for (const q of sp) if (q[0] > d) f *= q[1]; return f; };
       const L = res.last;
-      if (tv[u.id] > 0 && last !== marketLast && Math.abs(res.last[4] / tv[u.id] - 1) <= 0.005) m.chk = 1;
-      if (tv[u.id] > 0 && last === marketLast) { const gap = (L[4] / af(L[0])) / tv[u.id] - 1; m.chk = Math.abs(gap) <= 0.005 ? 1 : 0; if (Math.abs(gap) > 0.2) { m.src = null; m.bad = 1; report.stale.push(u.id + ' scale mismatch vs second source ' + L[4] + ' vs ' + tv[u.id]); } else if (!m.chk) { m.gap = Math.round(gap * 1e4) / 1e4; report.diverge.push(u.id + ' ' + L[4] + ' vs ' + tv[u.id]); } }
+      if (res.tvfill && last === res.tvfill) { m.tvf = 1; m.chk = res.tvok ? 1 : 0; if (!m.chk) { m.gap = res.tvp > 0 ? Math.round((L[4] / res.tvp - 1) * 1e4) / 1e4 : null; report.diverge.push(u.id + ' ' + L[4] + ' (second source bar) vs final quote ' + res.tvp); } }
+      else if (tv[u.id] > 0 && last !== marketLast && Math.abs(res.last[4] / tv[u.id] - 1) <= 0.005) m.chk = 1;
+      if (!m.tvf && tv[u.id] > 0 && last === marketLast) { const gap = (L[4] / af(L[0])) / tv[u.id] - 1; m.chk = Math.abs(gap) <= 0.005 ? 1 : 0; if (Math.abs(gap) > 0.2) { m.src = null; m.bad = 1; report.stale.push(u.id + ' scale mismatch vs second source ' + L[4] + ' vs ' + tv[u.id]); } else if (!m.chk) { m.gap = Math.round(gap * 1e4) / 1e4; report.diverge.push(u.id + ' ' + L[4] + ' vs ' + tv[u.id]); } }
     }
   }
   if (!m.src) try { fs.unlinkSync(new URL(u.id + '.js', out)); } catch { }

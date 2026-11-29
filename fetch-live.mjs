@@ -3,7 +3,7 @@
 // Runs after fetch-data/fetch-intraday, which copy the verified deployed data during the session. Daily history and the scan are never touched.
 import fs from 'fs';
 const dataDir = new URL('../data/', import.meta.url);
-const clock = (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895 }; })();
+const clock = (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 885 }; })();
 if (!clock.open && process.env.EGX_ALLOW_SESSION !== '1') { console.log('market closed: no live refresh'); process.exit(0); }
 const H = { headers: { 'User-Agent': 'Mozilla/5.0' } };
 const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });

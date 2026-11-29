@@ -14,7 +14,7 @@ const FILE = DATA + 'picks.js';
 const COST = 0.004, WAIT = 3, MAXD = 20;
 const r4 = (x) => Math.round(x * 10000) / 10000;
 const cairoDate = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t * 1000));
-const clock = process.env.EGX_TODAY ? { open: false } : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = p.hour * 60 + +p.minute; return { open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m < 895 }; })();
+const clock = process.env.EGX_TODAY ? { open: false } : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = p.hour * 60 + +p.minute; return { open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m < 885 }; })();
 const parse = (txt) => { const w = {}; new Function('window', txt)(w); const L = w.EGX_PICKS; if (!L || L.v !== 1 || !Array.isArray(L.picks)) throw new Error('bad picks file'); return L; };
 const write = (L) => fs.writeFileSync(FILE, `window.EGX_PICKS=${JSON.stringify(L)};`);
 
@@ -83,11 +83,11 @@ async function run() {
   const today = process.env.EGX_TODAY || cairoDate(Date.now() / 1000);
   const mkt = rows.filter(r => r.id === 'EGX30')[0]?.date;
   const stocks = rows.filter(r => !/^EGX/.test(r.id) && r.turn != null);
-  const vOk = stocks.filter(r => r.date === mkt && !r.unv && !r.unc).length;
+  const hasBar = stocks.filter(r => r.date === mkt).length, vOk = stocks.filter(r => r.date === mkt && !r.unv && !r.unc).length;
   let status;
   if (clock.open) status = { text: 'session', at: now };
   else if (mkt !== today) status = { text: 'hold', why: 'the last verified close is ' + mkt + ', not yet today', at: now };
-  else if (vOk < 0.85 * stocks.length) status = { text: 'hold', why: 'only ' + vOk + ' of ' + stocks.length + ' stocks have a verified close', at: now };
+  else if (hasBar < 0.85 * stocks.length || vOk < 0.75 * hasBar) status = { text: 'hold', why: 'the close is in for ' + hasBar + ' of ' + stocks.length + ' stocks and verified for ' + vOk, at: now };
   else {
     let added = 0;
     for (const r of rows) {
@@ -98,7 +98,7 @@ async function run() {
       if (!(q.zhi >= q.zlo && q.stop < q.zlo && q.tgt > q.zhi)) continue; // levels must make sense
       L.picks.push({ id: r.id, date: mkt, ...q, close: r.last, atr: r.tatr, st: 'new', added: now }); added++;
     }
-    status = { text: 'ok', date: mkt, verified: vOk, of: stocks.length, added, at: now };
+    status = { text: 'ok', date: mkt, verified: vOk, of: stocks.length, bars: hasBar, added, at: now };
   }
   L.status = status; L.updated = now;
   // 3. never lose history: every old pick must still be there with the same frozen fields

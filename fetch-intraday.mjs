@@ -6,7 +6,7 @@ const ONLY = (process.env.INTRA_ONLY || '').split(',').filter(Boolean);
 const U = JSON.parse(fs.readFileSync(new URL('./universe.json', import.meta.url))).filter(u => u.isin && (!live.size || live.has(u.id)) && (!ONLY.length || ONLY.includes(u.id)));
 const dir = new URL(process.env.INTRA_OUT || '../data/i/', import.meta.url); fs.mkdirSync(dir, { recursive: true });
 // Same rule as fetch-data: while the session is open the deployed intraday bars are kept (fetch-data copies them over).
-const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895; };
+const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 885; };
 if (cairoClock() && process.env.EGX_ALLOW_SESSION !== '1') { console.log('session open: keeping the deployed intraday bars'); process.exit(0); }
 const H = { headers: { 'User-Agent': 'Mozilla/5.0' } };
 const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
