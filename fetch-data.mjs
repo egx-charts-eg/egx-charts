@@ -9,6 +9,29 @@ const out = new URL('../data/', import.meta.url); fs.mkdirSync(out, { recursive:
 const H = { headers: { 'User-Agent': 'Mozilla/5.0' } };
 const r3 = x => Math.round(x * 1000) / 1000;
 const cairoDate = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t * 1000));
+// EGX trades Sunday to Thursday, 10:00 to 14:30 Cairo. The pipeline needs a closed market: during the session today's bar is
+// incomplete and the second source quotes live prices, so a refresh would replace verified closes with numbers nobody can confirm.
+// While the session is open, keep the data that is already deployed and let the push publish only the code change.
+const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { weekday: p.weekday, mins: m, open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895 }; };
+const clock = cairoClock();
+if (clock.open && process.env.EGX_ALLOW_SESSION !== '1') {
+  const base = 'https://egx-charts-eg.github.io/egx-charts/data/';
+  const grab = async (p) => { const r = await fetch(base + p, H); if (!r.ok) throw new Error(p + ' ' + r.status); return await r.text(); };
+  const read = (txt) => { const w = {}; new Function('window', txt)(w); return w; };
+  const symTxt = await grab('symbols.js'), scanTxt = await grab('scan.js'), intraTxt = await grab('intra.js');
+  const ids = read(symTxt).EGX_SYMBOLS.filter(m => m.src).map(m => m.id);
+  const iids = read(intraTxt).EGX_INTRA_IDS || [];
+  fs.mkdirSync(new URL('i/', out), { recursive: true });
+  fs.writeFileSync(new URL('symbols.js', out), symTxt);
+  fs.writeFileSync(new URL('scan.js', out), scanTxt);
+  fs.writeFileSync(new URL('intra.js', out), intraTxt);
+  const jobs = ids.map(id => [id + '.js', id + '.js']).concat(iids.map(id => ['i/' + id + '.js', 'i/' + id + '.js']));
+  let k = 0, done = 0;
+  async function worker() { while (k < jobs.length) { const [src, dst] = jobs[k++]; const t = await grab(src); fs.writeFileSync(new URL(dst, out), t); done++; } }
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  console.log('session open: kept the deployed data,', ids.length, 'symbols,', iids.length, 'intraday files,', done, 'downloaded');
+  process.exit(0);
+}
 const getSplits = (x) => Object.entries(x.events?.splits || {}).map(([k, v]) => [cairoDate(+k), Math.round(v.numerator / v.denominator * 1e6) / 1e6, cairoDate(v.date)]).filter(a => a[1] > 0 && a[1] !== 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
 
 // Yahoo's split dates can be off by days or weeks, and some splits are missing. Align each listed split (factor >= 1.3 or <= 1/1.3) to the day whose
@@ -120,11 +143,8 @@ const cnt = new Map(); for (const r of results.values()) { const d = lastOf(r); 
 const marketLast = [...cnt.entries()].filter(e => e[1] >= 20).map(e => e[0]).sort().pop();
 // Previous trading session (EGX trades Sunday to Thursday), used only while today's session is still running.
 const prevSessionOf = (d) => { const t = new Date(d + 'T12:00:00Z'); do { t.setUTCDate(t.getUTCDate() - 1); } while ([5, 6].includes(t.getUTCDay())); return t.toISOString().slice(0, 10); };
-const cairoNow = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value]));
-const mins = +cairoNow.hour * 60 + +cairoNow.minute;
-const sessionOpen = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(cairoNow.weekday) && mins >= 600 && mins <= 870;
-const altLast = sessionOpen && marketLast ? prevSessionOf(marketLast) : null;
-console.log('session open', sessionOpen, 'altLast', altLast);
+const altLast = clock.open && marketLast ? prevSessionOf(marketLast) : null;
+console.log('session open', clock.open, 'altLast', altLast);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Second-source check against TradingView's public scanner (verification only, nothing from it is stored except a pass/fail flag and the percent gap).
 let tv = {};
@@ -182,7 +202,8 @@ function verdict(daily, c, s50, s200, rsi, m, turn, marketLast, altLast) {
   const rr = (tgt - last) / Math.max(last - stop, 1e-9), inZone = last <= sup + 0.6 * atr * 1.5, up = last >= c[n - 2];
   const md = [...c.slice(n - 60)].sort((a, b) => a - b)[30], dd = (tgt - last) / atr, days = Math.max(3, Math.min(30, Math.round(dd * dd)));
   const base = { vs: Math.round((last / md - 1) * 1000) / 10, days, zlo: r4(zlo), zhi: r4(Math.max(zhi, zlo)), stop: r4(stop), tgt: r4(tgt), rr: Math.round(rr * 10) / 10 };
-  if (inZone && up && rr >= 1.5 && rsi != null && rsi < 55) return { sig: 'E', why: 'sup', ...base };
+  // An enter call means the price is at most 0.9 ATR above support, so the printed entry zone has to reach the price itself.
+  if (inZone && up && rr >= 1.5 && rsi != null && rsi < 55) return { sig: 'E', why: 'sup', ...base, zhi: r4(Math.max(last, zlo)) };
   if (inZone) return { sig: 'W', why: up ? 'rr' : 'conf', ...base };
   return { sig: 'W', why: 'pull', ...base, zhi: r4(sup + 0.6 * atr) };
 }

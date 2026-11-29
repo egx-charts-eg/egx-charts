@@ -61,6 +61,9 @@ const days = (d) => typeof d === 'number' ? d / 86400 : Date.parse(d + 'T00:00:0
 const INTRA_IDS = new Set(window.EGX_INTRA_IDS || []);
 const INTRA = ['15m', '1h', '2h', '3h', '4h'], isIntra = (tf) => INTRA.includes(tf);
 const tlabel = (t) => typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') : t;
+// Today's provisional daily bar (from Yahoo's delayed 15m bars, refreshed by the in-session job). Only when it is newer than the last daily close.
+let LIVE_ON = false;
+function withLive(id, d) { LIVE_ON = false; const L = window.EGX_LIVE && window.EGX_LIVE.rows && window.EGX_LIVE.rows[id]; if (!L || (d.length && L[0] <= d.at(-1).time)) return d; LIVE_ON = L[6] || true; return d.concat([{ time: L[0], open: L[1], high: L[2], low: L[3], close: L[4], volume: L[5], live: true }]); }
 function loadIntra(id) {
   id = id.toUpperCase(); window.EGX_INTRA = window.EGX_INTRA || {};
   if (window.EGX_INTRA[id]) return Promise.resolve(window.EGX_INTRA[id]);
@@ -205,7 +208,7 @@ function applyRange() {
 async function setSymbol(id, keepRange) {
   id = id.toUpperCase().trim();
   if (!symMap[id]) { $('#symInput').value = S.sym; return; }
-  try { S.daily = await loadDaily(id); } catch (e) { if (!isIntra(S.tf)) { alert(e.message); return; } S.daily = []; }
+  try { S.daily = withLive(id, await loadDaily(id)); } catch (e) { if (!isIntra(S.tf)) { alert(e.message); return; } S.daily = []; }
   if (isIntra(S.tf) && !INTRA_IDS.has(id.toUpperCase())) { S.tf = 'D'; store.set('tf', 'D'); }
   S.intra = null; if (isIntra(S.tf)) { try { S.intra = await loadIntra(id); } catch (e) { alert(e.message); } }
   S.sym = id; store.set('sym', id); $('#symInput').value = id; buildTop(); updFavBtn();
@@ -243,7 +246,9 @@ function renderStrip(m, b, intra, warn) {
   const chips = [];
   chips.push(chip((ar ? 'المصدر: Yahoo Finance (غير رسمي)' : 'Source: Yahoo Finance (unofficial)'), '', ar ? 'ليس مصدر البورصة الرسمي. قد تختلف الأرقام عن شاشة الوسيط' : 'Not the official EGX feed. Numbers can differ from your broker screen'));
   chips.push(chip((ar ? 'آخر شمعة: ' : 'Last bar: ') + lt + (f ? (ar ? ' · تحديث ' : ' · updated ') + f + ' UTC' : ''), ''));
-  chips.push(chip(intra ? (ar ? 'متأخر 15 دقيقة أو أكثر' : 'Delayed 15+ min') : (ar ? 'إغلاق يومي، متأخر' : 'End-of-day, delayed'), ''));
+  const liveD = !intra && LIVE_ON && b.live;
+  if (liveD) chips.push(chip((ar ? 'مباشر اليوم (متأخر ~15 دقيقة) حتى ' : 'LIVE today (delayed ~15 min) to ') + LIVE_ON + (ar ? ' القاهرة' : ' Cairo'), 'ok', ar ? 'شمعة اليوم مؤقتة وتتحدث خلال الجلسة. تُثبَّت بعد الإغلاق' : 'Today\'s bar is provisional and updates during the session. It is finalised after the close'));
+  chips.push(chip(intra ? (ar ? 'متأخر 15 دقيقة أو أكثر' : 'Delayed 15+ min') : liveD ? (ar ? 'الجلسة مفتوحة' : 'Session open') : (ar ? 'إغلاق يومي، متأخر' : 'End-of-day, delayed'), ''));
   const sp = adjOn() ? splitsOf(S.sym).length : 0, dv = divOn() && divsOf(S.sym).length;
   const basis = (!sp && !dv) ? (ar ? 'أسعار فعلية (خام)' : 'RAW, as traded') : (ar ? 'معدّلة: ' : 'ADJUSTED: ') + [sp ? (ar ? 'تجزئة' : 'splits') : '', dv ? (ar ? 'توزيعات' : 'dividends') : ''].filter(Boolean).join(' + ');
   chips.push(chip(basis, (!sp && !dv) ? 'ok' : 'warn', ar ? 'الأسعار الحالية والأخيرة دائما خام. التعديل يغيّر التاريخ القديم فقط' : 'The latest prices are always raw. Adjustment only changes older history'));
@@ -257,9 +262,9 @@ function renderStrip(m, b, intra, warn) {
     if (m.src === 'hourly') chips.push(chip(ar ? 'حجم التداول تقريبي وأقل من الفعلي' : 'Volume approximate, understated', 'warn', ar ? 'اليوم مبني من شموع الساعة' : 'Daily bars built from hourly bars'));
     chips.push(chip(ar ? 'الفتح للشموع القديمة غير موثوق' : 'Older opens unreliable', 'warn', ar ? 'يساوي إغلاق اليوم السابق في كثير من الشموع' : 'Often equals the previous close'));
   }
-  const intraNow = intra; let badge;
+  const intraNow = intra || (LIVE_ON && S.bars && S.bars.at(-1) && S.bars.at(-1).live); let badge;
   if (m.old) badge = chip(ar ? '⚠ سهم غير نشط' : '⚠ Inactive stock', 'bad', ar ? 'لا تداول حديث' : 'No recent trades');
-  else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. الشموع داخل اليوم من Yahoo ومتأخرة' : '. Intraday bars are Yahoo and delayed') : ''));
+  else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. شموع اليوم من Yahoo ومتأخرة' : '. Today\'s bars are Yahoo and delayed') : ''));
   else if (m.chk === 0) badge = chip((ar ? '⚠ غير مؤكد: يختلف ' : '⚠ Unverified: differs ') + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%' + (ar ? ' عن مصدر ثانٍ' : ' vs a 2nd source'), 'bad', ar ? 'آخر إغلاق يومي لم يتأكد من مصدر ثانٍ' : 'The last daily close is not confirmed by a second source');
   else badge = chip(ar ? '⚠ غير مُتحقَّق منه مع مصدر ثانٍ' : '⚠ Not checked vs a 2nd source', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
   badge.classList.add('main');
@@ -982,6 +987,8 @@ async function checkAlerts(fresh) {
   }
 }
 setInterval(() => checkAlerts(true), 300000);
+// While a session is running, pick up the in-session refresh without a reload (the job redeploys about every 20 minutes).
+setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
 
 /* ---------------- boot ---------------- */
 applyLang(); labelsIO(); buildAlertsUI();

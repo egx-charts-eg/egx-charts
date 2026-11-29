@@ -5,6 +5,9 @@ const live = new Set(); try { const w = {}; new Function('window', fs.readFileSy
 const ONLY = (process.env.INTRA_ONLY || '').split(',').filter(Boolean);
 const U = JSON.parse(fs.readFileSync(new URL('./universe.json', import.meta.url))).filter(u => u.isin && (!live.size || live.has(u.id)) && (!ONLY.length || ONLY.includes(u.id)));
 const dir = new URL(process.env.INTRA_OUT || '../data/i/', import.meta.url); fs.mkdirSync(dir, { recursive: true });
+// Same rule as fetch-data: while the session is open the deployed intraday bars are kept (fetch-data copies them over).
+const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895; };
+if (cairoClock() && process.env.EGX_ALLOW_SESSION !== '1') { console.log('session open: keeping the deployed intraday bars'); process.exit(0); }
 const H = { headers: { 'User-Agent': 'Mozilla/5.0' } };
 const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 const shift = (t) => { const p = Object.fromEntries(fmt.formatToParts(new Date(t * 1000)).map(x => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / 1000; };
@@ -17,7 +20,10 @@ async function get(isin, iv, rg) {
       const j = await (await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=${rg}&interval=${iv}`, H)).json();
       const x = j?.chart?.result?.[0]; if (!x?.timestamp) return null;
       const q = x.indicators.quote[0]; const out = []; let lastRaw = 0;
-      x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null || !(q.volume[i] > 0)) return; out.push([shift(t), r3(q.open[i]), r3(q.high[i]), r3(q.low[i]), r3(q.close[i]), q.volume[i] || 0]); lastRaw = t; });
+      x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null || !(q.volume[i] > 0)) return; const o = r3(q.open[i]), c = r3(q.close[i]); let hi = r3(q.high[i]), lo = r3(q.low[i]);
+        // Yahoo sometimes returns a bar whose low sits above its own open/close (illiquid symbols). Widen the wick to the body instead of keeping an impossible candle.
+        if (hi < Math.max(o, c)) hi = Math.max(o, c); if (lo > Math.min(o, c)) lo = Math.min(o, c); if (lo > hi) { const x = hi; hi = lo; lo = x; }
+        out.push([shift(t), o, hi, lo, c, q.volume[i] || 0]); lastRaw = t; });
       // Yahoo's newest bar is a snapshot taken before the closing auction, so its close can miss the day's real close.
       // Replace it with Yahoo's own final quote (same source) when that quote belongs to the same Cairo session and sits inside the bar's range.
       const mt = x.meta;
