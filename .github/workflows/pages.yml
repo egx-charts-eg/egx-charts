@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: '30 13 * * 0-4'   # Sun-Thu 13:30 UTC (after the EGX close at 14:30 Cairo, ~16:30 summer/15:30 winter)
     - cron: '30 17 * * 0-4'   # second run in case the first one failed
+    - cron: '*/20 7-12 * * 0-4'   # in-session refresh (the job only does work inside the Cairo session, Sun-Thu 10:00-14:55)
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,12 +28,14 @@ jobs:
         run: |
           mkdir -p vendor tools data
           for f in lightweight-charts.js; do [ -f $f ] && mv $f vendor/; done
-          for f in build-single.mjs fetch-data.mjs fetch-intraday.mjs universe.json; do [ -f $f ] && mv $f tools/; done
+          for f in build-single.mjs fetch-data.mjs fetch-intraday.mjs fetch-live.mjs universe.json; do [ -f $f ] && mv $f tools/; done
           true
       - name: Fetch prices
         run: node tools/fetch-data.mjs
       - name: Fetch intraday bars
         run: node tools/fetch-intraday.mjs
+      - name: In-session live refresh
+        run: node tools/fetch-live.mjs
       - name: Build single-file version
         run: KEEP_YEARS=6 node tools/build-single.mjs
       - name: Assemble site
@@ -41,7 +44,7 @@ jobs:
           cp -r index.html style.css app.js ta.js NOTICE.txt vendor data _site/
           cp dist/egx-charts.html _site/egx-charts.html
           V=${GITHUB_SHA::8}
-          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|app)\.js)\"/\1?v=$V\"/" _site/index.html
+          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|data\/live|app)\.js)\"/\1?v=$V\"/" _site/index.html
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
