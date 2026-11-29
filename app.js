@@ -10,7 +10,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem('egx.' + k
 
 /* ---------------- i18n ---------------- */
 const I18N = {
-  ar: { opp: 'فرص', search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
+  ar: { picks: 'اختيارات', opp: 'فرص', search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
     add: 'إضافة', compare: 'مقارنة / نسبة سهم لسهم آخر', cmpPh: 'رمز السهم الثاني (مثال ETEL)', apply: 'تطبيق', cmpHint: 'بيرسم النسبة (سعر السهم ÷ سعر السهم التاني) في نافذة جديدة، وبيحسب الارتباط في الإحصائيات.',
     load: 'تحميل', run: 'تشغيل', save: 'حفظ', clearOut: 'مسح', autorun: 'تشغيل تلقائي', apiTitle: 'توثيق واجهة السكربت',
     undo: 'تراجع', clearAll: 'مسح الكل', drawHint: 'اختار أداة من الشريط الجانبي واضغط نقطتين على الشارت. اضغط على رسمة لتحديدها ثم Delete لمسحها. Esc للإلغاء.',
@@ -21,7 +21,7 @@ const I18N = {
     noIntra: 'لا توجد بيانات داخل اليوم لهذا السهم', alerts: 'تنبيهات', aboutTxt: 'الرسوم البيانية بواسطة', tf: { '15m': '15 دقيقة', '1h': 'ساعة', '2h': 'ساعتان', '3h': '3 ساعات', '4h': '4 ساعات', D: 'يوم', W: 'أسبوع', M: 'شهر', Q: 'ربع', Y: 'سنة' }, types: { candle: 'شموع', bar: 'أعمدة', line: 'خط', area: 'مساحة' },
     stat: { last: 'آخر سعر', date: 'آخر تاريخ بيانات', since: 'أول تاريخ بيانات', d1: 'يومي', w1: 'أسبوع (5 جلسات)', m1: 'شهر (21)', m3: '3 شهور (63)', m6: '6 شهور (126)', y1: 'سنة (252)', ytd: 'منذ بداية السنة', hi: 'أعلى سعر 52 أسبوع', lo: 'أقل سعر 52 أسبوع', fromHi: 'البعد عن القمة', fromLo: 'البعد عن القاع', avgVol: 'متوسط الحجم 30 يوم', turn: 'متوسط قيمة التداول 30 يوم (جنيه)', vol: 'التذبذب السنوي', dd: 'أقصى تراجع (سنة)', rsi: 'RSI(14)', atr: 'ATR(14) كنسبة', trend: 'الاتجاه', up: 'صاعد (50 > 200)', down: 'هابط (50 < 200)', ratio: 'النسبة الحالية', ratioPct: 'مكان النسبة في آخر سنة', corr: 'الارتباط (60 جلسة)', corr1: 'الارتباط (سنة)', cmp: 'مقارنة مع', note: 'مفيش نسب مالية (P/E مثلاً) في المصدر المجاني. تقدر تحسب أي نسبة سعرية بالسكربت.' },
     cols: { sym: 'الرمز', trend: 'الاتجاه' }, filters: ['الكل', 'RSI أقل من 30', 'RSI أكبر من 70', 'قريب من القمة (أقل من 5%)', 'صاعد (50>200)', 'هابط (50<200)', 'المفضلة فقط ★'] },
-  en: { opp: 'Opportunities', search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
+  en: { picks: 'Picks', opp: 'Opportunities', search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
     add: 'Add', compare: 'Compare / ratio to another stock', cmpPh: 'Second symbol (e.g. ETEL)', apply: 'Apply', cmpHint: 'Plots price ratio (this ÷ other) in its own pane and adds correlation to Stats.',
     load: 'Load', run: 'Run', save: 'Save', clearOut: 'Clear', autorun: 'Auto-run', apiTitle: 'Script API reference',
     undo: 'Undo', clearAll: 'Clear all', drawHint: 'Pick a tool on the left and click two points on the chart. Click a drawing to select it, Delete removes it. Esc cancels.',
@@ -265,12 +265,30 @@ function renderStrip(m, b, intra, warn) {
   const intraNow = intra || !!(LIVE_ON && S.daily.length && S.daily.at(-1).live); let badge;
   if (m.old) badge = chip(ar ? '⚠ سهم غير نشط' : '⚠ Inactive stock', 'bad', ar ? 'لا تداول حديث' : 'No recent trades');
   else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. شموع اليوم من Yahoo ومتأخرة' : '. Today\'s bars are Yahoo and delayed') : ''));
+  else if (m.chk === 0 && intraNow && !intra) badge = chip(ar ? '⚠ إغلاق ' + m.last + ' يختلف ' + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '% عن مصدر ثانٍ: قيمة Yahoo قبل المزاد' : '⚠ Close of ' + m.last + ' differs from the second source by ' + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%: Yahoo\'s pre-auction value', 'bad', ar ? 'آخر إغلاق مؤكد لم يتطابق مع مصدر ثانٍ، وبيتصلح بعد إغلاق اليوم' : 'The last confirmed close does not match the second source; it is replaced after today\'s close');
   else if (m.chk === 0) badge = chip((ar ? '⚠ غير مؤكد: يختلف ' : '⚠ Unverified: differs ') + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%' + (ar ? ' عن مصدر ثانٍ' : ' vs a 2nd source'), 'bad', ar ? 'آخر إغلاق يومي لم يتأكد من مصدر ثانٍ' : 'The last daily close is not confirmed by a second source');
   else badge = chip(ar ? '⚠ غير مُتحقَّق منه مع مصدر ثانٍ' : '⚠ Not checked vs a 2nd source', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
   badge.classList.add('main');
   box.innerHTML = ''; box.append(el('div', { class: 'srow' }, badge));
   const v = verdictOf(window.EGX_SCAN && window.EGX_SCAN.rows.find(x => x.id === S.sym));
   if (v && !intra) { const vc = chip(v.head, v.cls, v.disc); vc.classList.add('main'); box.append(el('div', { class: 'srow vrow' }, vc), el('div', { class: 'vwhy' }, [v.why, v.vs].filter(Boolean).join(' · ') + ' ⓘ ' + v.disc)); }
+  const sr = window.EGX_SCAN && window.EGX_SCAN.rows.find(x => x.id === S.sym);
+  if (!intra && sr && sr.tr) {
+    const fx = (x) => +(+x).toFixed(x < 10 ? 3 : 2);
+    const WHY = { unv: ['لا توجد بيانات مؤكدة', 'no verified data'], vol: ['حجم التداول تقريبي', 'volume only approximate'], liq: ['سيولة ضعيفة', 'low liquidity'], trend: ['مش في ترند صاعد', 'not in an uptrend'], rs: ['أضعف من EGX30', 'weaker than EGX30'] };
+    const head = sr.tr === 'S' ? (ar ? '🔵 إعداد الترند: مؤكد' : '🔵 Trend setup: confirmed') : sr.tr === 'U' ? (ar ? '🔵 إعداد الترند: مستني تأكيد' : '🔵 Trend setup: waiting for confirmation') : (ar ? '⚪ إعداد الترند: مش مناسب الآن · ' : '⚪ Trend setup: not suitable now · ') + (WHY[sr.trr] || ['', ''])[ar ? 0 : 1];
+    const tip = (ar ? 'شروط فقط، مش توقع ولا نصيحة ولا ضمان. الاختبار 2019-2026: أفضل قليلاً من الدخول العشوائي في ترند صاعد، مش مثبت إحصائياً' : 'Conditions only, not a prediction, advice or guarantee. Tested 2019-2026: slightly better than random entries in an uptrend, not statistically proven');
+    const tc = chip(head, sr.tr === 'S' ? 'ok' : '', tip); tc.classList.add('main');
+    box.append(el('div', { class: 'srow vrow' }, tc));
+    if (sr.tr === 'S' || sr.tr === 'U') {
+      const body = sr.tr === 'S'
+        ? (ar ? 'سحب لمتوسط 20 يوم ثم أغلق فوق قمة اليوم السابق · وقف أولي ' + fx(sr.tstop) + ' (2×ATR) ثم وقف متحرك 3×ATR' : 'Pulled back to the 20-day average, then closed above the prior day high · initial stop ' + fx(sr.tstop) + ' (2×ATR), then a 3×ATR trailing stop')
+        : (ar ? 'ترند صاعد وأقوى من EGX30. الشرط: سحب للمتوسط 20 يوم ثم إغلاق فوق قمة اليوم السابق' : 'Uptrend, stronger than EGX30. Needs a pullback to the 20-day average, then a close above the prior day high');
+      const warnT = (ar ? 'توقع تخسر أغلب الصفقات (حوالي 6 من 10) والمكسب من قليل كبير' : 'Expect to lose most trades (about 6 in 10); gains come from a few big winners')
+        + (sr.treg === 0 ? (ar ? ' · EGX30 مش في ترند صاعد حاليا، فالثقة أقل' : ' · EGX30 is not in an uptrend now, so confidence is lower') : '');
+      box.append(el('div', { class: 'vwhy' }, body + ' · ' + warnT + ' · ' + (ar ? 'مش نصيحة ولا ضمان' : 'not advice, not a guarantee')));
+    }
+  }
   if (!intra && hasAdjOld(S.sym)) box.append(el('div', { class: 'vwhy' }, ar ? 'التاريخ القديم قد يكون معدّلًا من المصدر' : 'Older history may be adjusted by the source'));
 }
 function updStamp() {
@@ -341,7 +359,7 @@ $('#rangeSel').onchange = (e) => { S.range = +e.target.value; store.set('range',
 $('#logScale').checked = S.log; $('#logScale').onchange = (e) => { S.log = e.target.checked; store.set('log', S.log); chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal }); redrawSoon(); };
 chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal });
 $('#langBtn').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; store.set('lang', lang); applyLang(); };
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); if (b.dataset.tab === 'opp') renderOpp(); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); if (b.dataset.tab === 'opp') renderOpp(); if (b.dataset.tab === 'picks') renderPicks(); });
 $('#cmpBtn').onclick = async () => { const id = $('#cmpInput').value.toUpperCase().trim(); if (!symMap[id]) return; S.cmp = id; S.cmpDaily = await loadDaily(id); rebuildExtras(); renderStats(); };
 $('#cmpClr').onclick = () => { S.cmp = null; S.cmpDaily = null; $('#cmpInput').value = ''; rebuildExtras(); renderStats(); };
 
@@ -989,7 +1007,7 @@ async function checkAlerts(fresh) {
 }
 setInterval(() => checkAlerts(true), 300000);
 // While a session is running, pick up the in-session refresh without a reload (the job redeploys about every 20 minutes).
-setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
+setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
 
 /* ---------------- boot ---------------- */
 applyLang(); labelsIO(); buildAlertsUI();
@@ -1068,6 +1086,42 @@ cv.addEventListener('pointerdown', (e) => { if (S.tool !== 'brush') return; cons
 cv.addEventListener('pointermove', (e) => { if (!brushing) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, lp = toPx(pending.pts.at(-1)); if (lp && Math.hypot(lp.x - x, lp.y - y) < 3) return; const pt = noMagnetPx(x, y); if (pt) { pending.pts.push(pt); hover = pt; } });
 const endBrush = () => { if (!brushing) return; brushing = false; if (pending && pending.pts.length > 1) { loadDrawings().push({ type: 'brush', pts: pending.pts, color: S.color }); saveDrawings(); renderDrawList(); } pending = null; hover = null; setTool('cursor'); };
 cv.addEventListener('pointerup', endBrush); cv.addEventListener('pointercancel', endBrush);
+
+function renderPicks() {
+  const box = $('#picksBox'), ar = lang === 'ar', L = window.EGX_PICKS; box.innerHTML = '';
+  const tx = (a, e) => ar ? a : e, pc = (x) => x == null ? '' : (x > 0 ? '+' : '') + (x * 100).toFixed(1) + '%';
+  box.append(el('div', { class: 'hint' }, tx('أوضاع شارت مش نصيحة ولا ضمان. اختباراتنا ماوجدتش ميزة مثبتة، فالنتيجة الفعلية في الجدول تحت هي الاختبار الحقيقي. أقل من حوالي 50 اختيار اتنفّذ مايثبتش حاجة.', 'Chart conditions, not advice or a guarantee. Our tests found no proven edge, so the scorecard below is the real test. Fewer than about 50 triggered picks proves nothing.')));
+  if (!L || !L.picks) { box.append(el('div', { class: 'hint' }, tx('السجل لسه مش متاح.', 'The picks log is not available yet.'))); return; }
+  const st = L.status || {}, fm = (iso) => iso ? new Date(iso).toLocaleString(ar ? 'ar-EG' : 'en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }) : '';
+  const msg = st.text === 'ok' ? tx('اختيارات إغلاق ' + st.date + ' (إغلاق متأكد منه لـ ' + st.verified + ' من ' + st.of + ' سهم). آخر تحديث ', 'Picks from the verified close of ' + st.date + ' (' + st.verified + ' of ' + st.of + ' stocks verified). Updated ') + fm(st.at)
+    : st.text === 'hold' ? tx('الاختيارات متوقفة: الإغلاق لسه مش متأكد منه (', 'Picks on hold: the close is not verified yet (') + st.why + ')'
+    : st.text === 'session' ? tx('الجلسة شغالة: اختيارات الإغلاق بتظهر بعد الإغلاق والتأكد من الأسعار.', 'Session open: picks appear after the close, once prices are verified.')
+    : st.text === 'error' ? tx('آخر تحديث للاختيارات فشل، بنعرض آخر سجل سليم.', 'The last picks update failed. Showing the last good log.') : tx('السجل بدأ.', 'The log has started.');
+  box.append(el('div', { class: 'hint' }, msg));
+  const P = L.picks, latest = P.reduce((m, p) => p.date > m ? p.date : m, '');
+  const tier = (p) => p.tier === 1 ? tx('1 مؤكد', '1 confirmed') : tx('2 انتظار + ادخل', '2 waiting + Enter');
+  const go = (id) => () => { setSymbol(id); hidePanel(); };
+  const cur = P.filter(p => p.date === latest).sort((a, b) => a.tier - b.tier || (a.id < b.id ? -1 : 1));
+  if (cur.length) {
+    box.append(el('h4', {}, tx('اختيارات إغلاق ', 'Picks of the close of ') + latest + ' (' + cur.length + ')'));
+    box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('السهم', 'Symbol'), tx('النوع', 'Tier'), tx('الإغلاق', 'Close'), tx('منطقة الدخول', 'Entry zone'), tx('وقف', 'Stop'), tx('هدف', 'Target')].map(x => el('th', {}, x))),
+      ...cur.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.id), el('td', {}, tier(p)), el('td', {}, '' + p.close), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt)))));
+    box.append(el('div', { class: 'hint' }, tx('الدخول عند افتتاح الجلسة الجاية لو السعر جوه المنطقة أو أقل، أو لو نزل للمنطقة خلال 3 جلسات. غير كده الاختيار بيتلغي. بيتقفل عند الوقف أو الهدف أو بعد 20 جلسة. لو الاتنين في نفس اليوم بنحسبها وقف.', 'Entry at the next session open if it is inside or below the zone, or if price trades down into the zone within 3 sessions; otherwise the pick is not triggered. It closes at the stop, the target, or after 20 sessions. If both happen on one day it counts as stopped.')));
+  } else box.append(el('div', { class: 'hint' }, tx('مفيش اختيارات النهاردة.', 'No picks today.')));
+  const trig = P.filter(p => ['hit', 'stopped', 'expired', 'open'].includes(p.st)), closed = P.filter(p => ['hit', 'stopped', 'expired'].includes(p.st));
+  const n = (s) => P.filter(p => p.st === s).length, avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const nets = closed.map(p => p.net), bms = closed.filter(p => p.bm != null).map(p => p.bm), wins = nets.filter(x => x > 0).length;
+  box.append(el('h4', {}, tx('النتيجة الفعلية', 'Scorecard')));
+  box.append(el('table', { class: 'tbl', style: 'font-size:11px' },
+    ...[[tx('كل الاختيارات', 'Picks logged'), P.length], [tx('اتنفّذت', 'Triggered'), trig.length], [tx('وصلت الهدف', 'Hit target'), n('hit')], [tx('ضربت الوقف', 'Stopped'), n('stopped')], [tx('انتهت (20 جلسة)', 'Expired (20 sessions)'), n('expired')], [tx('لسه مفتوحة', 'Still open'), n('open')], [tx('ماتنفّذتش', 'Not triggered'), n('notrig')], [tx('لسه مستنية', 'Waiting / new'), n('wait') + n('new')],
+    [tx('متوسط الصافي للمقفول (بعد 0.4% تكلفة)', 'Average net, closed picks (after 0.4% costs)'), pc(avg(nets))], [tx('نسبة الرابحة', 'Win rate, closed'), closed.length ? Math.round(100 * wins / closed.length) + '%' : ''], [tx('EGX30 في نفس الفترات', 'EGX30 over the same periods'), pc(avg(bms))]]
+      .map(r => el('tr', {}, el('td', {}, r[0]), el('td', {}, '' + r[1])))));
+  const H = [...P].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (a.id < b.id ? -1 : 1)).slice(0, 300);
+  const stl = { hit: tx('وصل الهدف', 'hit target'), stopped: tx('وقف', 'stopped'), expired: tx('انتهى', 'expired'), open: tx('مفتوح', 'open'), notrig: tx('ماتنفّذش', 'not triggered'), wait: tx('مستني', 'waiting'), new: tx('جديد', 'new'), void: tx('ملغي', 'void') };
+  box.append(el('h4', {}, tx('كل الاختيارات', 'All picks') + ' (' + P.length + ')'));
+  box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('التاريخ', 'Date'), tx('السهم', 'Symbol'), tx('نوع', 'Tier'), tx('الدخول', 'Zone'), tx('وقف', 'Stop'), tx('هدف', 'Target'), tx('الحالة', 'Status'), tx('دخل', 'In'), tx('خرج', 'Out'), tx('الصافي', 'Net')].map(x => el('th', {}, x))),
+    ...H.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.date), el('td', {}, p.id), el('td', {}, '' + p.tier), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt), el('td', {}, stl[p.st] || p.st), el('td', {}, p.ent != null ? p.ent + ' (' + (p.ed || '').slice(5) + ')' : ''), el('td', {}, p.ex != null ? p.ex + ' (' + (p.xd || '').slice(5) + ')' : p.last != null ? tx('الآن ', 'now ') + p.last : ''), el('td', {}, pc(p.net))))));
+}
 
 function renderOpp() {
   const box = $('#oppBox'), ar = lang === 'ar', R = (window.EGX_SCAN && window.EGX_SCAN.rows) || []; box.innerHTML = '';

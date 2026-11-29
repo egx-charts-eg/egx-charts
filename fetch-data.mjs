@@ -147,8 +147,8 @@ const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 let tv = {};
 for (let a = 0; a < 3; a++) {
   try {
-    const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close', 'change'], range: [0, 1000] }) })).json();
-    for (const d of j.data || []) tv[d.d[0]] = SESSION ? (d.d[1] > 0 ? d.d[1] / (1 + (+d.d[2] || 0) / 100) : d.d[1]) : d.d[1]; // in session: the previous close implied by the live price and its % change
+    const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close', 'close[1]'], range: [0, 1000] }) })).json();
+    for (const d of j.data || []) tv[d.d[0]] = SESSION ? (d.d[2] > 0 ? d.d[2] : d.d[1]) : d.d[1]; // in session: the second source's previous-session close (its live price is not comparable to a finished close)
     if (Object.keys(tv).length > 100) break;
   } catch (e) { console.log('tv attempt', a + 1, 'failed:', e.message); }
   await new Promise(r => setTimeout(r, 1500 * (a + 1)));
@@ -210,6 +210,9 @@ try {
   const vm = await import('vm');
   const tctx = {}; tctx.window = tctx; vm.runInNewContext(fs.readFileSync(new URL('../ta.js', import.meta.url), 'utf8'), tctx); const TA = tctx.TA;
   const r4 = (x) => Math.round(x * 10000) / 10000, rows = [];
+  // Market regime for the trend-setup check: EGX30 above its 200-day average with the 50-day above the 200-day, and its 63-day return.
+  let regime = null, idxByDate = new Map(), idxC = [];
+  try { const ic = { window: {} }; ic.window.EGX_DATA = {}; vm.runInNewContext(fs.readFileSync(new URL('EGX30.js', out), 'utf8'), { window: ic.window }); const R = ic.window.EGX_DATA.EGX30.rows; idxC = R.map(r => r[4]); R.forEach((r, i) => idxByDate.set(r[0], i)); const s2 = TA.sma(idxC, 200), s5 = TA.sma(idxC, 50), k = idxC.length - 1; regime = s2[k] != null && idxC[k] > s2[k] && s5[k] > s2[k] ? 1 : 0; } catch { }
   for (const m of meta) {
     if (!m.src || m.old) continue;
     const dctx = { window: {} }; dctx.window.EGX_DATA = {}; vm.runInNewContext(fs.readFileSync(new URL(m.id + '.js', out), 'utf8'), { window: dctx.window });
@@ -222,7 +225,26 @@ try {
     const unc = sp.some(q => q[2] === 'auto' && q[0] >= daily[Math.max(0, n - 252)].time);
     let vd = verdict(daily, c, TA.sma(c, 50)[n - 1], TA.sma(c, 200)[n - 1], TA.rsi(c, 14)[n - 1], m, turn, marketLast, altLast);
     if (unc && vd.sig !== 'A') vd = { sig: 'N', why: 'unv' };
-    rows.push({ id: m.id, last, date: daily[n - 1].time, ...vd, unc: unc ? 1 : 0, unv: m.chk === 0 ? 1 : 0, d1: ret(1), m1: ret(21), y1: ret(252), rsi: TA.rsi(c, 14)[n - 1], fromHi: last / hi - 1, turn: m.src === 'hourly' ? null : turn, s50: TA.sma(c, 50)[n - 1], s200: TA.sma(c, 200)[n - 1] });
+    // Trend setup (display only, conditions plus stop, not a prediction): stock in its own uptrend (price > SMA50 > rising SMA200), stronger than EGX30 over 63 days,
+    // traded value over 1M EGP/day, verified close. 'S' = it also pulled back to the 20-day average and closed back above the prior day's high (confirmation); 'U' = qualifies, no confirmation yet.
+    let tr = 'X', trr = 'unv', tstop = null, tatr = null;
+    try {
+      const s20 = TA.sma(c, 20), s50x = TA.sma(c, 50), s200x = TA.sma(c, 200), rs = TA.rsi(c, 14), lo = daily.map(b => b.low), hi2 = daily.map(b => b.high);
+      let a = 0; for (let i = n - 14; i < n; i++) a += Math.max(hi2[i] - lo[i], Math.abs(hi2[i] - c[i - 1]), Math.abs(lo[i] - c[i - 1])); a /= 14;
+      const ii = idxByDate.get(daily[n - 1].time), ir = ii != null && ii >= 63 ? idxC[ii] / idxC[ii - 63] - 1 : null;
+      const upx = s200x[n - 1] != null && s200x[n - 21] != null && last > s50x[n - 1] && s50x[n - 1] > s200x[n - 1] && s200x[n - 1] > s200x[n - 21];
+      const rsOk = ir != null && n > 63 && last / c[n - 64] - 1 > ir;
+      if (m.chk !== 1 || unc || daily[n - 1].time !== marketLast) trr = 'unv';
+      else if (m.src !== 'daily') trr = 'vol';
+      else if (!(turn >= 1e6)) trr = 'liq';
+      else if (!upx) trr = 'trend';
+      else if (!rsOk) trr = 'rs';
+      else {
+        let mn = 1e9, rm = 1e9; for (let j = n - 6; j < n - 1; j++) { mn = Math.min(mn, lo[j] / s20[j]); rm = Math.min(rm, rs[j] ?? 99); }
+        tr = mn <= 1.005 && rm < 45 && last > hi2[n - 2] && last > s20[n - 1] ? 'S' : 'U'; trr = ''; tstop = r4(last - 2 * a); tatr = r4(a);
+      }
+    } catch { }
+    rows.push({ id: m.id, last, tr, trr, tstop, tatr, treg: regime, date: daily[n - 1].time, ...vd, unc: unc ? 1 : 0, unv: m.chk === 0 ? 1 : 0, d1: ret(1), m1: ret(21), y1: ret(252), rsi: TA.rsi(c, 14)[n - 1], fromHi: last / hi - 1, turn: m.src === 'hourly' ? null : turn, s50: TA.sma(c, 50)[n - 1], s200: TA.sma(c, 200)[n - 1] });
   }
   fs.writeFileSync(new URL('./scan.js', out), `window.EGX_SCAN=${JSON.stringify({ adj: true, div: false, fetched: new Date().toISOString(), rows })};`);
   console.log('scan rows', rows.length);
