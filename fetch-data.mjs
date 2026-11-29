@@ -14,23 +14,20 @@ const cairoDate = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Ca
 // While the session is open, keep the data that is already deployed and let the push publish only the code change.
 const cairoClock = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = +p.hour * 60 + +p.minute; return { weekday: p.weekday, mins: m, open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m <= 895 }; };
 const clock = cairoClock();
-if (clock.open && process.env.EGX_ALLOW_SESSION !== '1') {
+const todayCairo = cairoDate(Date.now() / 1000), SESSION = clock.open;
+if (clock.open) {
   const base = 'https://egx-charts-eg.github.io/egx-charts/data/';
   const grab = async (p) => { const r = await fetch(base + p, H); if (!r.ok) throw new Error(p + ' ' + r.status); return await r.text(); };
   const read = (txt) => { const w = {}; new Function('window', txt)(w); return w; };
-  const symTxt = await grab('symbols.js'), scanTxt = await grab('scan.js'), intraTxt = await grab('intra.js');
-  const ids = read(symTxt).EGX_SYMBOLS.filter(m => m.src).map(m => m.id);
+  const intraTxt = await grab('intra.js');
   const iids = read(intraTxt).EGX_INTRA_IDS || [];
   fs.mkdirSync(new URL('i/', out), { recursive: true });
-  fs.writeFileSync(new URL('symbols.js', out), symTxt);
-  fs.writeFileSync(new URL('scan.js', out), scanTxt);
   fs.writeFileSync(new URL('intra.js', out), intraTxt);
-  const jobs = ids.map(id => [id + '.js', id + '.js']).concat(iids.map(id => ['i/' + id + '.js', 'i/' + id + '.js']));
+  const jobs = iids.map(id => ['i/' + id + '.js', 'i/' + id + '.js']);
   let k = 0, done = 0;
   async function worker() { while (k < jobs.length) { const [src, dst] = jobs[k++]; const t = await grab(src); fs.writeFileSync(new URL(dst, out), t); done++; } }
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
-  console.log('session open: kept the deployed data,', ids.length, 'symbols,', iids.length, 'intraday files,', done, 'downloaded');
-  process.exit(0);
+  console.log('session open: kept the deployed intraday files', iids.length, done, 'downloaded; daily data is rebuilt below up to the last completed session');
 }
 const getSplits = (x) => Object.entries(x.events?.splits || {}).map(([k, v]) => [cairoDate(+k), Math.round(v.numerator / v.denominator * 1e6) / 1e6, cairoDate(v.date)]).filter(a => a[1] > 0 && a[1] !== 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
 
@@ -102,13 +99,13 @@ async function daily(tk) {
   const x = j?.chart?.result?.[0]; if (!x?.timestamp || x.timestamp.length < 30) return null; const q = x.indicators.quote[0], m = new Map();
   x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null) return; const d = cairoDate(t); m.set(d, [d, r3(q.open[i]), r3(q.high[i]), r3(q.low[i]), r3(q.close[i]), q.volume[i] || 0]); });
   const U1 = U.find(z => z.id === tk), sk = U1 && U1.skip; // known-bad window (e.g. rights-issue adjusted bars from the data source): dropped, shown as a gap
-  const rr = clean([...m.values()].filter(r => !(sk && r[0] >= sk[0] && r[0] <= sk[1])).sort((a, b) => a[0] < b[0] ? -1 : 1), CS); const sp = fitSplits(rr, getSplits(x)); return { rows: rr, src: 'daily', splits: sp, divs: divFactors(x, rr, sp) };
+  const rr = clean([...m.values()].filter(r => !(SESSION && r[0] >= todayCairo)).filter(r => !(sk && r[0] >= sk[0] && r[0] <= sk[1])).sort((a, b) => a[0] < b[0] ? -1 : 1), CS); const sp = fitSplits(rr, getSplits(x)); return { rows: rr, src: 'daily', splits: sp, divs: divFactors(x, rr, sp) };
 }
 async function derived(isin) {
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=730d&interval=60m&events=div%2Csplits`);
   const x = j?.chart?.result?.[0]; if (!x?.timestamp || x.timestamp.length < 30) return null; const q = x.indicators.quote[0], by = new Map();
   x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null) return; const d = cairoDate(t), b = by.get(d); if (!b) by.set(d, [d, q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i] || 0]); else { b[2] = Math.max(b[2], q.high[i]); b[3] = Math.min(b[3], q.low[i]); b[4] = q.close[i]; b[5] += q.volume[i] || 0; } });
-  const rows = [...by.values()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(r => [r[0], r3(r[1]), r3(r[2]), r3(r[3]), r3(r[4]), r[5]]).filter(r => r[4] > 0);
+  const rows = [...by.values()].filter(r => !(SESSION && r[0] >= todayCairo)).sort((a, b) => a[0] < b[0] ? -1 : 1).map(r => [r[0], r3(r[1]), r3(r[2]), r3(r[3]), r3(r[4]), r[5]]).filter(r => r[4] > 0);
   const rr = clean(rows, CS); const sp = fitSplits(rr, getSplits(x));
   return rr.length >= 30 ? { rows: rr, src: 'hourly', splits: sp, divs: divFactors(x, rr, sp) } : null;
 }
@@ -116,7 +113,7 @@ async function derived(isin) {
 // Yahoo's own quote for the same instrument carries the final price: when it is from the same session and inside that day's range, it replaces the last close (same source, no outside data).
 const FIX = { n: 0 };
 async function fixLastClose(res, isin) {
-  if (!res || !isin || !res.rows.length) return;
+  if (SESSION || !res || !isin || !res.rows.length) return;
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=1d&interval=60m`);
   const mt = j?.chart?.result?.[0]?.meta; if (!mt || !(mt.regularMarketPrice > 0) || !mt.regularMarketTime) return;
   const L = res.rows[res.rows.length - 1], p = r3(mt.regularMarketPrice);
@@ -143,15 +140,15 @@ const cnt = new Map(); for (const r of results.values()) { const d = lastOf(r); 
 const marketLast = [...cnt.entries()].filter(e => e[1] >= 20).map(e => e[0]).sort().pop();
 // Previous trading session (EGX trades Sunday to Thursday), used only while today's session is still running.
 const prevSessionOf = (d) => { const t = new Date(d + 'T12:00:00Z'); do { t.setUTCDate(t.getUTCDate() - 1); } while ([5, 6].includes(t.getUTCDay())); return t.toISOString().slice(0, 10); };
-const altLast = clock.open && marketLast ? prevSessionOf(marketLast) : null;
+const altLast = null;
 console.log('session open', clock.open, 'altLast', altLast);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Second-source check against TradingView's public scanner (verification only, nothing from it is stored except a pass/fail flag and the percent gap).
 let tv = {};
 for (let a = 0; a < 3; a++) {
   try {
-    const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close'], range: [0, 1000] }) })).json();
-    for (const d of j.data || []) tv[d.d[0]] = d.d[1];
+    const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close', 'change'], range: [0, 1000] }) })).json();
+    for (const d of j.data || []) tv[d.d[0]] = SESSION ? (d.d[1] > 0 ? d.d[1] / (1 + (+d.d[2] || 0) / 100) : d.d[1]) : d.d[1]; // in session: the previous close implied by the live price and its % change
     if (Object.keys(tv).length > 100) break;
   } catch (e) { console.log('tv attempt', a + 1, 'failed:', e.message); }
   await new Promise(r => setTimeout(r, 1500 * (a + 1)));
