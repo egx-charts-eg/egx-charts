@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p vendor tools data
           for f in lightweight-charts.js; do [ -f $f ] && mv $f vendor/; done
-          for f in build-single.mjs fetch-data.mjs fetch-intraday.mjs fetch-live.mjs universe.json; do [ -f $f ] && mv $f tools/; done
+          for f in build-single.mjs fetch-data.mjs fetch-intraday.mjs fetch-live.mjs picks.mjs universe.json; do [ -f $f ] && mv $f tools/; done
           true
       - name: Fetch prices
         run: node tools/fetch-data.mjs
@@ -36,6 +36,20 @@ jobs:
         run: node tools/fetch-intraday.mjs
       - name: In-session live refresh
         run: node tools/fetch-live.mjs
+      - name: Carry pick log
+        run: node tools/picks.mjs carry
+        env:
+          EGX_PICKS_INIT: '1'
+      - name: Update picks
+        continue-on-error: true
+        run: node tools/picks.mjs run
+      - name: Back up pick log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: picks-log
+          path: data/picks.js
+          if-no-files-found: ignore
       - name: Build single-file version
         run: KEEP_YEARS=6 node tools/build-single.mjs
       - name: Assemble site
@@ -44,7 +58,7 @@ jobs:
           cp -r index.html style.css app.js ta.js NOTICE.txt vendor data _site/
           cp dist/egx-charts.html _site/egx-charts.html
           V=${GITHUB_SHA::8}
-          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|data\/live|data\/scan|app)\.js)\"/\1?v=$V\"/" _site/index.html
+          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|data\/live|data\/scan|data\/picks|app)\.js)\"/\1?v=$V\"/" _site/index.html
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
