@@ -259,8 +259,9 @@ function renderStrip(m, b, intra, warn) {
   }
   const intraNow = intra; let badge;
   if (m.old) badge = chip(ar ? '⚠ سهم غير نشط' : '⚠ Inactive stock', 'bad', ar ? 'لا تداول حديث' : 'No recent trades');
-  else if (!intraNow && m.chk === 1) badge = chip(ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source', 'ok', ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source');
-  else badge = chip(ar ? '⚠ غير مؤكد، راجع السمسرة' : '⚠ Unverified, check your broker', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
+  else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. الشموع داخل اليوم من Yahoo ومتأخرة' : '. Intraday bars are Yahoo and delayed') : ''));
+  else if (m.chk === 0) badge = chip((ar ? '⚠ غير مؤكد: يختلف ' : '⚠ Unverified: differs ') + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%' + (ar ? ' عن مصدر ثانٍ' : ' vs a 2nd source'), 'bad', ar ? 'آخر إغلاق يومي لم يتأكد من مصدر ثانٍ' : 'The last daily close is not confirmed by a second source');
+  else badge = chip(ar ? '⚠ غير مُتحقَّق منه مع مصدر ثانٍ' : '⚠ Not checked vs a 2nd source', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
   badge.classList.add('main');
   box.innerHTML = ''; box.append(el('div', { class: 'srow' }, badge));
   const v = verdictOf(window.EGX_SCAN && window.EGX_SCAN.rows.find(x => x.id === S.sym));
