@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: '30 13 * * 0-4'   # Sun-Thu 13:30 UTC (after the EGX close at 14:30 Cairo, ~16:30 summer/15:30 winter)
     - cron: '30 17 * * 0-4'   # second run in case the first one failed
+    - cron: '50 12 * * 0-4'   # first post-close run (14:50 Cairo, winter time): the second source's day bar is final by then
+    - cron: '0 13 * * 0-4'
+    - cron: '10 13 * * 0-4'
+    - cron: '50 13 * * 0-4'   # same three runs for summer time (UTC+3)
+    - cron: '0 14 * * 0-4'
+    - cron: '10 14 * * 0-4'
     - cron: '*/20 7-12 * * 0-4'   # in-session refresh (the job only does work inside the Cairo session, Sun-Thu 10:00-14:55)
   workflow_dispatch:
   push:
