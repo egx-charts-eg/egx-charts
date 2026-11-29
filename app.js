@@ -989,7 +989,7 @@ async function checkAlerts(fresh) {
 }
 setInterval(() => checkAlerts(true), 300000);
 // While a session is running, pick up the in-session refresh without a reload (the job redeploys about every 20 minutes).
-setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
+setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
 
 /* ---------------- boot ---------------- */
 applyLang(); labelsIO(); buildAlertsUI();
