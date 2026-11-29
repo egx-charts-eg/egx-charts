@@ -246,7 +246,7 @@ function renderStrip(m, b, intra, warn) {
   const chips = [];
   chips.push(chip((ar ? 'المصدر: Yahoo Finance (غير رسمي)' : 'Source: Yahoo Finance (unofficial)'), '', ar ? 'ليس مصدر البورصة الرسمي. قد تختلف الأرقام عن شاشة الوسيط' : 'Not the official EGX feed. Numbers can differ from your broker screen'));
   chips.push(chip((ar ? 'آخر شمعة: ' : 'Last bar: ') + lt + (f ? (ar ? ' · تحديث ' : ' · updated ') + f + ' UTC' : ''), ''));
-  const liveD = !intra && LIVE_ON && b.live;
+  const liveD = !intra && LIVE_ON && S.daily.length && S.daily.at(-1).live;
   if (liveD) chips.push(chip((ar ? 'مباشر اليوم (متأخر ~15 دقيقة) حتى ' : 'LIVE today (delayed ~15 min) to ') + LIVE_ON + (ar ? ' القاهرة' : ' Cairo'), 'ok', ar ? 'شمعة اليوم مؤقتة وتتحدث خلال الجلسة. تُثبَّت بعد الإغلاق' : 'Today\'s bar is provisional and updates during the session. It is finalised after the close'));
   chips.push(chip(intra ? (ar ? 'متأخر 15 دقيقة أو أكثر' : 'Delayed 15+ min') : liveD ? (ar ? 'الجلسة مفتوحة' : 'Session open') : (ar ? 'إغلاق يومي، متأخر' : 'End-of-day, delayed'), ''));
   const sp = adjOn() ? splitsOf(S.sym).length : 0, dv = divOn() && divsOf(S.sym).length;
@@ -262,7 +262,7 @@ function renderStrip(m, b, intra, warn) {
     if (m.src === 'hourly') chips.push(chip(ar ? 'حجم التداول تقريبي وأقل من الفعلي' : 'Volume approximate, understated', 'warn', ar ? 'اليوم مبني من شموع الساعة' : 'Daily bars built from hourly bars'));
     chips.push(chip(ar ? 'الفتح للشموع القديمة غير موثوق' : 'Older opens unreliable', 'warn', ar ? 'يساوي إغلاق اليوم السابق في كثير من الشموع' : 'Often equals the previous close'));
   }
-  const intraNow = intra || (LIVE_ON && S.bars && S.bars.at(-1) && S.bars.at(-1).live); let badge;
+  const intraNow = intra || !!(LIVE_ON && S.daily.length && S.daily.at(-1).live); let badge;
   if (m.old) badge = chip(ar ? '⚠ سهم غير نشط' : '⚠ Inactive stock', 'bad', ar ? 'لا تداول حديث' : 'No recent trades');
   else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. شموع اليوم من Yahoo ومتأخرة' : '. Today\'s bars are Yahoo and delayed') : ''));
   else if (m.chk === 0) badge = chip((ar ? '⚠ غير مؤكد: يختلف ' : '⚠ Unverified: differs ') + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%' + (ar ? ' عن مصدر ثانٍ' : ' vs a 2nd source'), 'bad', ar ? 'آخر إغلاق يومي لم يتأكد من مصدر ثانٍ' : 'The last daily close is not confirmed by a second source');
@@ -278,7 +278,8 @@ function updStamp() {
     const m = symMap[S.sym], b = S.bars && S.bars.at(-1); if (!m || !b) return; const ar = lang === 'ar', intra = isIntra(S.tf);
     const lt = typeof b.time === 'number' ? new Date(b.time * 1000).toISOString().slice(0, 16).replace('T', ' ') + (ar ? ' (توقيت القاهرة)' : ' Cairo') : b.time;
     const f = (window.EGX_FETCHED || '').slice(0, 16).replace('T', ' ');
-    const kind = intra ? (ar ? 'بيانات داخل اليوم متأخرة (15 دقيقة أو أكثر) وليست لحظية' : 'Intraday data, delayed (15 min or more), not real-time') : m.src === 'hourly' ? (ar ? 'إغلاق يومي مشتق من شموع الساعة، وليس لحظياً' : 'End-of-day closes built from hourly bars, not real-time') : (ar ? 'إغلاق يومي (EOD)، وليس لحظياً' : 'End-of-day close, not real-time');
+    const liveK = !intra && LIVE_ON && S.daily.length && S.daily.at(-1).live;
+    const kind = liveK ? (ar ? 'الجلسة مفتوحة: شمعة اليوم مباشرة ومتأخرة ~15 دقيقة (آخر تحديث ' + (window.EGX_LIVE.fetched || '').slice(11, 16) + ' UTC)، وآخر إغلاق مؤكد قبلها' : 'Session open: today\'s bar is live, delayed ~15 min (updated ' + (window.EGX_LIVE.fetched || '').slice(11, 16) + ' UTC); the last confirmed close is the one before it') : intra ? (ar ? 'بيانات داخل اليوم متأخرة (15 دقيقة أو أكثر) وليست لحظية' : 'Intraday data, delayed (15 min or more), not real-time') : m.src === 'hourly' ? (ar ? 'إغلاق يومي مشتق من شموع الساعة، وليس لحظياً' : 'End-of-day closes built from hourly bars, not real-time') : (ar ? 'إغلاق يومي (EOD)، وليس لحظياً' : 'End-of-day close, not real-time');
     const spl = allSplitsOf(S.sym).length, ai = allSplitsOf(S.sym).filter(q => q[2] === 'auto').length;
     const adj = spl ? (adjOn() ? (ar ? ` · معدّل للتجزئة (${spl}${ai ? '، منها ' + ai + ' مستنتجة' : ''})` : ` · split-adjusted (${spl}${ai ? ', ' + ai + ' inferred' : ''})`) : (ar ? ' · أسعار خام بدون تعديل' : ' · raw prices, not adjusted')) : '';
     $('#dataNote').textContent = (ar ? 'آخر شمعة: ' : 'Last bar: ') + lt + ' · ' + kind + (f ? (ar ? ' · جُلبت ' : ' · fetched ') + f + ' UTC' : '') + adj;
