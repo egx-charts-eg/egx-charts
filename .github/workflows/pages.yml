@@ -38,8 +38,6 @@ jobs:
         run: node tools/fetch-live.mjs
       - name: Carry pick log
         run: node tools/picks.mjs carry
-        env:
-          EGX_PICKS_INIT: '1'
       - name: Update picks
         continue-on-error: true
         run: node tools/picks.mjs run
