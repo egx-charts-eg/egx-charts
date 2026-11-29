@@ -118,10 +118,25 @@ const STALE_DAYS = 14;
 const lastOf = (r) => r && r.last ? r.last[0] : null;
 const cnt = new Map(); for (const r of results.values()) { const d = lastOf(r); if (d) cnt.set(d, (cnt.get(d) || 0) + 1); }
 const marketLast = [...cnt.entries()].filter(e => e[1] >= 20).map(e => e[0]).sort().pop();
+// Previous trading session (EGX trades Sunday to Thursday), used only while today's session is still running.
+const prevSessionOf = (d) => { const t = new Date(d + 'T12:00:00Z'); do { t.setUTCDate(t.getUTCDate() - 1); } while ([5, 6].includes(t.getUTCDay())); return t.toISOString().slice(0, 10); };
+const cairoNow = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+const mins = +cairoNow.hour * 60 + +cairoNow.minute;
+const sessionOpen = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(cairoNow.weekday) && mins >= 600 && mins <= 870;
+const altLast = sessionOpen && marketLast ? prevSessionOf(marketLast) : null;
+console.log('session open', sessionOpen, 'altLast', altLast);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Second-source check against TradingView's public scanner (verification only, nothing from it is stored except a pass/fail flag and the percent gap).
 let tv = {};
-try { const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close'], range: [0, 1000] }) })).json(); for (const d of j.data) tv[d.d[0]] = d.d[1]; } catch (e) { console.log('tv check unavailable', e.message); }
+for (let a = 0; a < 3; a++) {
+  try {
+    const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'close'], range: [0, 1000] }) })).json();
+    for (const d of j.data || []) tv[d.d[0]] = d.d[1];
+    if (Object.keys(tv).length > 100) break;
+  } catch (e) { console.log('tv attempt', a + 1, 'failed:', e.message); }
+  await new Promise(r => setTimeout(r, 1500 * (a + 1)));
+}
+console.log('second source rows', Object.keys(tv).length);
 const report = { stale: [], diverge: [], old: [] };
 for (const u of U) {
   const res = results.get(u.id);
@@ -149,10 +164,11 @@ console.log('last close taken from the final quote:', FIX.n);
 console.log('listed', U.length, 'with data', meta.filter(m => m.src).length, 'derived', meta.filter(m => m.src === 'hourly').length, 'no data', meta.filter(m => !m.src).length, 'stale', report.stale.length, 'marketLast', marketLast, 'clean', JSON.stringify(CS));
 
 // Entry verdict (price action only). E = enter now, W = wait, A = avoid, N = not available (data not verified). Uses split-adjusted daily bars.
-function verdict(daily, c, s50, s200, rsi, m, turn, marketLast) {
+function verdict(daily, c, s50, s200, rsi, m, turn, marketLast, altLast) {
   const n = daily.length, last = c[n - 1], hi = daily.map(b => b.high), lo = daily.map(b => b.low);
   const r4 = (x) => Math.round(x * 10000) / 10000;
-  if (m.chk !== 1 || m.old || daily[n - 1].time !== marketLast) return { sig: 'N', why: 'unv' };
+  // While the session is still running only a few stocks have a bar for today, so a stock whose last bar is the previous session is fine too.
+  if (m.chk !== 1 || m.old || (daily[n - 1].time !== marketLast && daily[n - 1].time !== altLast)) return { sig: 'N', why: 'unv' };
   if (turn != null && turn < 300000) return { sig: 'N', why: 'liq' };
   let tr = 0; for (let i = n - 14; i < n; i++) tr += Math.max(hi[i] - lo[i], Math.abs(hi[i] - c[i - 1]), Math.abs(lo[i] - c[i - 1])); const atr = tr / 14;
   const ret21 = last / c[n - 22] - 1;
@@ -186,7 +202,7 @@ try {
     const c = daily.map(b => b.close), last = c[n - 1], ret = (k) => n > k ? last / c[n - 1 - k] - 1 : null;
     const y = daily.slice(-252), hi = Math.max(...y.map(b => b.high)), v30 = daily.slice(-30), turn = v30.reduce((a, b) => a + b.volume * b.close, 0) / v30.length;
     const unc = sp.some(q => q[2] === 'auto' && q[0] >= daily[Math.max(0, n - 252)].time);
-    let vd = verdict(daily, c, TA.sma(c, 50)[n - 1], TA.sma(c, 200)[n - 1], TA.rsi(c, 14)[n - 1], m, turn, marketLast);
+    let vd = verdict(daily, c, TA.sma(c, 50)[n - 1], TA.sma(c, 200)[n - 1], TA.rsi(c, 14)[n - 1], m, turn, marketLast, altLast);
     if (unc && vd.sig !== 'A') vd = { sig: 'N', why: 'unv' };
     rows.push({ id: m.id, last, date: daily[n - 1].time, ...vd, unc: unc ? 1 : 0, unv: m.chk === 0 ? 1 : 0, d1: ret(1), m1: ret(21), y1: ret(252), rsi: TA.rsi(c, 14)[n - 1], fromHi: last / hi - 1, turn: m.src === 'hourly' ? null : turn, s50: TA.sma(c, 50)[n - 1], s200: TA.sma(c, 200)[n - 1] });
   }
