@@ -1098,15 +1098,21 @@ function renderPicks() {
     : st.text === 'session' ? tx('الجلسة شغالة: اختيارات الإغلاق بتظهر بعد الإغلاق والتأكد من الأسعار.', 'Session open: picks appear after the close, once prices are verified.')
     : st.text === 'error' ? tx('آخر تحديث للاختيارات فشل، بنعرض آخر سجل سليم.', 'The last picks update failed. Showing the last good log.') : tx('السجل بدأ.', 'The log has started.');
   box.append(el('div', { class: 'hint' }, msg));
-  const P = L.picks, latest = P.reduce((m, p) => p.date > m ? p.date : m, '');
+  const P = L.picks, P0 = L.picks, latest = P.reduce((m, p) => p.date > m ? p.date : m, '');
   const tier = (p) => p.tier === 1 ? tx('1 مؤكد', '1 confirmed') : tx('2 انتظار + ادخل', '2 waiting + Enter');
   const go = (id) => () => { setSymbol(id); hidePanel(); };
+  const LV = window.EGX_LIVE && window.EGX_LIVE.rows || {}, PR = window.PICKRULES;
+  const lvTxt = (p) => { if (!PR) return ''; const bar = LV[p.id]; const s = bar && PR.liveStatus(p, bar); if (!s) return ''; const t = bar[6] ? bar[6] : '';
+    const lab = { wait: tx('مستني (فوق المنطقة)', 'waiting (above zone)'), zone: tx('داخل المنطقة', 'in zone'), stop: tx('لمس الوقف', 'stop touched'), target: tx('وصل الهدف', 'target hit'), open: tx('مفتوح', 'open') + (s.pct != null ? ' ' + pc(s.pct) : '') }[s.code];
+    return lab + ' · ' + s.price + (t ? tx(' · بيانات لحد ', ' · data to ') + t : ''); };
+  const anyLive = P0.some(p => lvTxt(p));
   const cur = P.filter(p => p.date === latest).sort((a, b) => a.tier - b.tier || (a.id < b.id ? -1 : 1));
   if (cur.length) {
     box.append(el('h4', {}, tx('اختيارات إغلاق ', 'Picks of the close of ') + latest + ' (' + cur.length + ')'));
-    box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('السهم', 'Symbol'), tx('النوع', 'Tier'), tx('الإغلاق', 'Close'), tx('منطقة الدخول', 'Entry zone'), tx('وقف', 'Stop'), tx('هدف', 'Target')].map(x => el('th', {}, x))),
-      ...cur.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.id), el('td', {}, tier(p)), el('td', {}, '' + p.close), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt)))));
+    box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('السهم', 'Symbol'), tx('النوع', 'Tier'), tx('الإغلاق', 'Close'), tx('منطقة الدخول', 'Entry zone'), tx('وقف', 'Stop'), tx('هدف', 'Target')].concat(anyLive ? [tx('الحالة الآن', 'Live status')] : []).map(x => el('th', {}, x))),
+      ...cur.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.id), el('td', {}, tier(p)), el('td', {}, '' + p.close), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt), ...(anyLive ? [el('td', {}, lvTxt(p))] : [])))));
     box.append(el('div', { class: 'hint' }, tx('الدخول عند افتتاح الجلسة الجاية لو السعر جوه المنطقة أو أقل، أو لو نزل للمنطقة خلال 3 جلسات. غير كده الاختيار بيتلغي. بيتقفل عند الوقف أو الهدف أو بعد 20 جلسة. لو الاتنين في نفس اليوم بنحسبها وقف.', 'Entry at the next session open if it is inside or below the zone, or if price trades down into the zone within 3 sessions; otherwise the pick is not triggered. It closes at the stop, the target, or after 20 sessions. If both happen on one day it counts as stopped.')));
+    if (anyLive) box.append(el('div', { class: 'hint' }, tx('الحالة الآن مؤقتة من بيانات متأخرة حوالي 15 دقيقة (فتح وأعلى وأقل الجلسة من الفيد ده، ممكن يختلف شوية عن بيانات الإغلاق). التقييم النهائي بيتحسب بعد الإغلاق من شمعة اليوم.', 'Live status is provisional, from a feed delayed about 15 minutes (the session open, high and low come from that feed and can differ slightly from the official bar). The final grade is set after the close from the daily bar.')));
   } else box.append(el('div', { class: 'hint' }, tx('مفيش اختيارات النهاردة.', 'No picks today.')));
   const trig = P.filter(p => ['hit', 'stopped', 'expired', 'open'].includes(p.st)), closed = P.filter(p => ['hit', 'stopped', 'expired'].includes(p.st));
   const n = (s) => P.filter(p => p.st === s).length, avg = (a) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
@@ -1119,8 +1125,8 @@ function renderPicks() {
   const H = [...P].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (a.id < b.id ? -1 : 1)).slice(0, 300);
   const stl = { hit: tx('وصل الهدف', 'hit target'), stopped: tx('وقف', 'stopped'), expired: tx('انتهى', 'expired'), open: tx('مفتوح', 'open'), notrig: tx('ماتنفّذش', 'not triggered'), wait: tx('مستني', 'waiting'), new: tx('جديد', 'new'), void: tx('ملغي', 'void') };
   box.append(el('h4', {}, tx('كل الاختيارات', 'All picks') + ' (' + P.length + ')'));
-  box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('التاريخ', 'Date'), tx('السهم', 'Symbol'), tx('نوع', 'Tier'), tx('الدخول', 'Zone'), tx('وقف', 'Stop'), tx('هدف', 'Target'), tx('الحالة', 'Status'), tx('دخل', 'In'), tx('خرج', 'Out'), tx('الصافي', 'Net')].map(x => el('th', {}, x))),
-    ...H.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.date), el('td', {}, p.id), el('td', {}, '' + p.tier), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt), el('td', {}, stl[p.st] || p.st), el('td', {}, p.ent != null ? p.ent + ' (' + (p.ed || '').slice(5) + ')' : ''), el('td', {}, p.ex != null ? p.ex + ' (' + (p.xd || '').slice(5) + ')' : p.last != null ? tx('الآن ', 'now ') + p.last : ''), el('td', {}, pc(p.net))))));
+  box.append(el('table', { class: 'tbl', style: 'font-size:11px' }, el('tr', {}, ...[tx('التاريخ', 'Date'), tx('السهم', 'Symbol'), tx('نوع', 'Tier'), tx('الدخول', 'Zone'), tx('وقف', 'Stop'), tx('هدف', 'Target'), tx('الحالة', 'Status'), tx('دخل', 'In'), tx('خرج', 'Out'), tx('الصافي', 'Net')].concat(anyLive ? [tx('الحالة الآن', 'Live status')] : []).map(x => el('th', {}, x))),
+    ...H.map(p => el('tr', { class: 'clk', onclick: go(p.id) }, el('td', {}, p.date), el('td', {}, p.id), el('td', {}, '' + p.tier), el('td', {}, p.zlo + '–' + p.zhi), el('td', {}, '' + p.stop), el('td', {}, '' + p.tgt), el('td', {}, stl[p.st] || p.st), el('td', {}, p.ent != null ? p.ent + ' (' + (p.ed || '').slice(5) + ')' : ''), el('td', {}, p.ex != null ? p.ex + ' (' + (p.xd || '').slice(5) + ')' : p.last != null ? tx('الآن ', 'now ') + p.last : ''), el('td', {}, pc(p.net)), ...(anyLive ? [el('td', {}, lvTxt(p))] : [])))));
 }
 
 function renderOpp() {

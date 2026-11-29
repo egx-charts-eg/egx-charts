@@ -11,7 +11,6 @@ const mode = process.argv[2] || 'run';
 const DATA = process.env.EGX_DATA_DIR || new URL('../data/', import.meta.url).pathname;
 const SITE = process.env.EGX_PICKS_URL || 'https://egx-charts-eg.github.io/egx-charts/data/picks.js';
 const FILE = DATA + 'picks.js';
-const COST = 0.004, WAIT = 3, MAXD = 20;
 const r4 = (x) => Math.round(x * 10000) / 10000;
 const cairoDate = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t * 1000));
 const clock = process.env.EGX_TODAY ? { open: false } : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date()).map(x => [x.type, x.value])); const m = p.hour * 60 + +p.minute; return { open: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(p.weekday) && m >= 600 && m < 885 }; })();
@@ -33,27 +32,11 @@ async function carry() {
 
 const loadDaily = (id) => { try { const c = { window: {} }; c.window.EGX_DATA = {}; vm.runInNewContext(fs.readFileSync(DATA + id + '.js', 'utf8'), { window: c.window }); return c.window.EGX_DATA[id] || null; } catch { return null; } };
 
-// Grade one pick against real daily bars after its date. Pure function (tested in picks-test.mjs).
-export function grade(p, bars) {
-  const after = bars.filter(b => b[0] > p.date); if (!after.length) return { ...p, st: 'new' };
-  let entry = null, ei = -1;
-  for (let k = 0; k < Math.min(after.length, WAIT) && entry == null; k++) {
-    const [d, o, h, l] = after[k];
-    if (o <= p.zhi) { entry = o; ei = k; } else if (l <= p.zhi) { entry = p.zhi; ei = k; }
-  }
-  if (entry == null) return after.length >= WAIT ? { ...p, st: 'notrig' } : { ...p, st: 'wait' };
-  let exit = null, how = null, xd = null;
-  for (let k = ei; k < after.length && k < ei + MAXD; k++) {
-    const [d, o, h, l, c] = after[k];
-    const first = k === ei;
-    if ((first ? entry : o) <= p.stop || l <= p.stop) { exit = Math.min(p.stop, first ? entry : o); how = 'stopped'; xd = d; break; } // stop wins when both happen in one day
-    if (h >= p.tgt) { exit = (!first && o >= p.tgt) ? o : p.tgt; how = 'hit'; xd = d; break; }
-    if (k === ei + MAXD - 1) { exit = c; how = 'expired'; xd = d; }
-  }
-  const base = { ...p, ent: r4(entry), ed: after[ei][0] };
-  if (exit == null) return { ...base, st: 'open', last: after.at(-1)[4], ld: after.at(-1)[0], net: r4((after.at(-1)[4] / entry - 1) - COST) };
-  return { ...base, st: how, ex: r4(exit), xd, net: r4((exit / entry - 1) - COST) };
-}
+// Grading lives in pickrules.js (shared with the Picks tab so the page and the scorecard use the same rules).
+import { createRequire } from 'module';
+const req = createRequire(import.meta.url);
+const R = (() => { for (const p of ['../pickrules.js', './pickrules.js']) { try { return req(p); } catch { } } throw new Error('pickrules.js not found'); })();
+export const grade = R.grade, liveStatus = R.liveStatus;
 
 export function qualify(row, hi60) {
   if (!(row.tatr > 0)) return null;
