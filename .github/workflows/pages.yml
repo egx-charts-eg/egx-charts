@@ -9,7 +9,7 @@ on:
     - cron: '50 13 * * 0-4'   # same three runs for summer time (UTC+3)
     - cron: '0 14 * * 0-4'
     - cron: '10 14 * * 0-4'
-    - cron: '*/20 7-12 * * 0-4'   # in-session refresh (the job only does work inside the Cairo session, Sun-Thu 10:00-14:55)
+    - cron: '7,22,37,52 7-12 * * 0-4'   # in-session refresh, odd minutes (GitHub is busiest at :00/:15/:30) (the job only does work inside the Cairo session, Sun-Thu 10:00-14:55)
   workflow_dispatch:
   push:
     branches: [main]
@@ -59,10 +59,10 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp -r index.html style.css app.js ta.js NOTICE.txt vendor data _site/
+          cp -r index.html style.css app.js ta.js pickrules.js NOTICE.txt vendor data _site/
           cp dist/egx-charts.html _site/egx-charts.html
           V=${GITHUB_SHA::8}
-          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|data\/live|data\/scan|data\/picks|app)\.js)\"/\1?v=$V\"/" _site/index.html
+          sed -i -E "s/(href=\"style.css|src=\"(vendor\/lightweight-charts|ta|data\/symbols|data\/intra|data\/live|data\/scan|data\/picks|pickrules|app)\.js)\"/\1?v=$V\"/" _site/index.html
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
