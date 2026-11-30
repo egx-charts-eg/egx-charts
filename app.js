@@ -1039,9 +1039,10 @@ async function pollDirect() {
     window.EGX_LIVE = { fetched: new Date().toISOString(), rows: { ...oldRows, ...rows }, direct: true }; DIRECT.at = nw;
     const nn = rows[S.sym]; if (S.sym && nn && (!old || old[4] !== nn[4] || old[2] !== nn[2] || old[3] !== nn[3] || old[5] !== nn[5])) { delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); }
     if (document.getElementById('tab-picks') && !$('#tab-picks').hidden) renderPicks();
+    for (const [t, f] of [['fav', renderFav], ['scr', () => scrRows && renderScreener()], ['opp', renderOpp], ['stats', renderStats]]) { try { const e = document.getElementById('tab-' + t); if (e && !e.hidden) f(); } catch { } }
   } catch { }
 }
-setTimeout(pollDirect, 2500); setInterval(pollDirect, 60000);
+setTimeout(pollDirect, 2500); setInterval(pollDirect, 30000);
 setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; if (Date.now() - DIRECT.at < 300000) { await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); return; } const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
 
 /* ---------------- boot ---------------- */
@@ -1169,7 +1170,7 @@ function renderOpp() {
   const E = R.filter(r => r.sig === 'E').sort((x, y) => y.rr - x.rr), W = R.filter(r => r.sig === 'W' && r.why !== 'nosup' && r.zhi != null && r.last <= r.zhi * 1.04).sort((x, y) => y.rr - x.rr).slice(0, 15);
   box.append(el('div', { class: 'hint' }, (ar ? 'تحليل حركة سعر، مش نصيحة ولا ضمان. الأسهم المؤكدة بياناتها بس.' : 'Price-action analysis, not advice, not a guarantee. Verified-data stocks only.')));
   const tbl = (rows, title) => { if (!rows.length) return; box.append(el('h4', {}, title + ' (' + rows.length + ')')); const t = el('table', { class: 'tbl' }, el('tr', {}, ...[ar ? 'السهم' : 'Symbol', ar ? 'السعر' : 'Price', ar ? 'دخول' : 'Entry', ar ? 'هدف' : 'Target', ar ? 'وقف' : 'Stop', ar ? 'أيام' : 'Days', ar ? 'مقابل المعتاد' : 'vs usual'].map(x => el('th', {}, x))));
-    rows.forEach(r => { const v = verdictOf(r); t.append(el('tr', { class: 'clk', title: v.why, onclick: () => { setSymbol(r.id); hidePanel(); } }, el('td', {}, r.id), el('td', {}, '' + r.last), el('td', {}, r.zlo + '–' + r.zhi), el('td', {}, '' + r.tgt), el('td', {}, '' + r.stop), el('td', {}, '~' + r.days), el('td', {}, (r.vs > 0 ? '+' : '') + r.vs + '%'))); }); box.append(t); };
+    rows.forEach(r => { const v = verdictOf(r); t.append(el('tr', { class: 'clk', title: v.why, onclick: () => { setSymbol(r.id); hidePanel(); } }, el('td', {}, r.id), el('td', {}, '' + ovl(r).last), el('td', {}, r.zlo + '–' + r.zhi), el('td', {}, '' + r.tgt), el('td', {}, '' + r.stop), el('td', {}, '~' + r.days), el('td', {}, (r.vs > 0 ? '+' : '') + r.vs + '%'))); }); box.append(t); };
   tbl(E, ar ? '🟢 ادخل دلوقتي' : '🟢 Enter now'); tbl(W, ar ? '🟡 قريب من الدخول' : '🟡 Close to entry zone');
   if (!E.length && !W.length) box.append(el('div', { class: 'hint' }, ar ? 'مفيش فرص واضحة النهاردة' : 'No clear opportunities today'));
 }
