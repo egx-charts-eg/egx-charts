@@ -401,7 +401,8 @@ function renderStats() {
 function favs() { return store.get('fav', []); }
 function toggleFav(id) { const f = favs(), i = f.indexOf(id); if (i >= 0) f.splice(i, 1); else f.push(id); store.set('fav', f); updFavBtn(); renderFav(); if (scrRows) renderScreener(); }
 function updFavBtn() { const b = $('#favBtn'); if (!b) return; const on = favs().includes(S.sym); b.textContent = on ? '★' : '☆'; b.classList.toggle('on', on); b.title = on ? L2('إزالة من المفضلة', 'Remove from favorites') : L2('أضف للمفضلة', 'Add to favorites'); }
-function favRow(id) { if (window.EGX_SCAN) { const r = window.EGX_SCAN.rows.find(x => x.id === id); if (r) return r; } return null; }
+function ovl(r) { const L = r && window.EGX_LIVE && window.EGX_LIVE.rows && window.EGX_LIVE.rows[r.id]; if (!L || !r.date || L[0] <= r.date || !(r.last > 0) || !(L[4] > 0)) return r; const hi = r.hi != null ? Math.max(r.hi, L[4]) : null; return { ...r, last: L[4], d1: L[4] / r.last - 1, date: L[0], live: 1, fromHi: hi ? L[4] / hi - 1 : r.fromHi }; }
+function favRow(id) { if (window.EGX_SCAN) { const r = window.EGX_SCAN.rows.find(x => x.id === id); if (r) return ovl(r); } return null; }
 function renderFav() {
   const box = $('#favBox'); if (!box) return; box.innerHTML = ''; const f = favs();
   const inp = el('input', { id: 'favIn', list: 'symList', autocomplete: 'off', placeholder: L2('أضف سهم (مثال COMI)', 'Add a stock (e.g. COMI)'), style: 'flex:1;min-width:0' });
@@ -437,7 +438,7 @@ function renderScreener() {
   const F = [() => true, r => r.rsi < 30, r => r.rsi > 70, r => r.fromHi > -0.05, r => r.s200 != null && r.s50 > r.s200, r => r.s200 != null && r.s50 < r.s200, r => favs().includes(r.id)][scrFilter];
   const cols = [['id', T().cols.sym], ['last', T().price], ['d1', T().chg], ['m1', '1M'], ['y1', '1Y'], ['rsi', 'RSI'], ['fromHi', T().fromHigh], ['turn', 'EGP/d']];
   const q = scrQ(), nameOf = (r) => { const m = symMap[r.id] || {}; return (r.id + ' ' + (m.en || '') + ' ' + (m.ar || '')).toLowerCase(); };
-  const data = scrRows.filter(F).filter(r => !q || nameOf(r).includes(q)).sort((a, b) => { const x = a[scrSort.k] ?? -Infinity, y = b[scrSort.k] ?? -Infinity; return (x > y ? 1 : x < y ? -1 : 0) * scrSort.d; });
+  const data = scrRows.map(ovl).filter(F).filter(r => !q || nameOf(r).includes(q)).sort((a, b) => { const x = a[scrSort.k] ?? -Infinity, y = b[scrSort.k] ?? -Infinity; return (x > y ? 1 : x < y ? -1 : 0) * scrSort.d; });
   const th = [el('th', {}, '★')].concat(cols.map(([k, n]) => el('th', { onclick: () => { scrSort = { k, d: scrSort.k === k ? -scrSort.d : -1 }; renderScreener(); } }, n)));
   const fm = { last: v => fmt(v), d1: pct, m1: pct, y1: pct, rsi: v => fmt(v, 0), fromHi: pct, turn: v => v == null ? '–' : fmt(v / 1e6, 1) + 'M' };
   const trs = data.map(r => el('tr', { class: 'clk', onclick: () => { setSymbol(r.id); hidePanel(); } }, [el('td', {}, el('button', { class: 'favx' + (favs().includes(r.id) ? ' on' : ''), onclick: (e) => { e.stopPropagation(); toggleFav(r.id); } }, favs().includes(r.id) ? '★' : '☆'))].concat(cols.map(([k]) => el('td', { class: k === 'id' ? '' : 'n ' + (['d1', 'm1', 'y1', 'fromHi'].includes(k) ? cls(r[k]) : '') }, k === 'id' ? el('span', {}, r.id + (r.unc ? ' ⚠' : ''), el('br'), el('small', { style: 'color:var(--mut);font-size:10px' }, ((symMap[r.id] || {})[lang === 'ar' ? 'ar' : 'en'] || '').slice(0, 26))) : k === 'last' ? el('span', {}, fm.last(r[k]) + (r.unv ? ' ⚠' : ''), el('br'), el('small', { style: 'color:var(--mut);font-size:10px', title: r.unv ? L2('الإغلاق غير مؤكد من مصدر ثانٍ', 'Close unconfirmed by a 2nd source') : '' }, r.date || '')) : fm[k](r[k]))))));
@@ -1172,3 +1173,4 @@ function renderOpp() {
   tbl(E, ar ? '🟢 ادخل دلوقتي' : '🟢 Enter now'); tbl(W, ar ? '🟡 قريب من الدخول' : '🟡 Close to entry zone');
   if (!E.length && !W.length) box.append(el('div', { class: 'hint' }, ar ? 'مفيش فرص واضحة النهاردة' : 'No clear opportunities today'));
 }
+window.__dbg = { favRow, statsFor, ovl, get S() { return S; } };
