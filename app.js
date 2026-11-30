@@ -70,7 +70,17 @@ function loadIntra(id) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'data/i/' + id + '.js'; s.onload = () => res(window.EGX_INTRA[id]); s.onerror = () => rej(new Error(T().noIntra)); document.head.append(s); });
 }
 const toBars = (rows, af) => rows.map(r => adjRow(r, new Date(r[0] * 1000).toISOString().slice(0, 10), af));
-function intraBars(tf) {
+// Same price on every timeframe: the daily bar of today comes from the delayed live source, so the last intraday bar's close (and today's first open) is set to that same value and time.
+function liveAlign(bars) {
+  const L = window.EGX_LIVE && window.EGX_LIVE.rows && window.EGX_LIVE.rows[S.sym]; if (!L || !bars.length) return bars;
+  const dayOf = (b) => new Date(b.time * 1000).toISOString().slice(0, 10);
+  const last = bars[bars.length - 1]; if (dayOf(last) !== L[0]) return bars;
+  last.close = L[4]; last.high = Math.max(last.high, L[4]); last.low = Math.min(last.low, L[4]);
+  for (let i = bars.length - 1; i >= 0 && dayOf(bars[i]) === L[0]; i--) if (i === 0 || dayOf(bars[i - 1]) !== L[0]) { bars[i].open = L[1]; bars[i].high = Math.max(bars[i].high, L[1]); bars[i].low = Math.min(bars[i].low, L[1]); }
+  return bars;
+}
+function intraBars(tf) { return liveAlign(intraBars0(tf)); }
+function intraBars0(tf) {
   if (!S.intra) return [];
   if (tf === '15m') return toBars(S.intra.m, adjFn(S.sym));
   const h = toBars(S.intra.h, adjFn(S.sym)); if (tf === '1h') return h;
@@ -264,7 +274,7 @@ function renderStrip(m, b, intra, warn) {
   }
   const intraNow = intra || !!(LIVE_ON && S.daily.length && S.daily.at(-1).live); let badge;
   if (m.old) badge = chip(ar ? '⚠ سهم غير نشط' : '⚠ Inactive stock', 'bad', ar ? 'لا تداول حديث' : 'No recent trades');
-  else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. شموع اليوم من Yahoo ومتأخرة' : '. Today\'s bars are Yahoo and delayed') : ''));
+  else if (m.chk === 1) badge = chip(intraNow ? (ar ? '✔ إغلاق آخر جلسة مطابق لمصدر ثانٍ' : '✔ Last session close verified vs 2nd source') : (ar ? '✔ مطابق لمصدر ثانٍ' : '✔ Verified vs 2nd source'), 'ok', (ar ? 'إغلاق ' + m.last + ' يطابق مصدراً ثانياً' : 'Close of ' + m.last + ' matches a second source') + (intraNow ? (ar ? '. شموع اليوم متأخرة حوالي 15 دقيقة' : '. Today\'s bars are delayed about 15 minutes') : ''));
   else if (m.chk === 0 && intraNow && !intra) badge = chip(ar ? '⚠ إغلاق ' + m.last + ' يختلف ' + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '% عن مصدر ثانٍ: قيمة Yahoo قبل المزاد' : '⚠ Close of ' + m.last + ' differs from the second source by ' + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%: Yahoo\'s pre-auction value', 'bad', ar ? 'آخر إغلاق مؤكد لم يتطابق مع مصدر ثانٍ، وبيتصلح بعد إغلاق اليوم' : 'The last confirmed close does not match the second source; it is replaced after today\'s close');
   else if (m.chk === 0) badge = chip((ar ? '⚠ غير مؤكد: يختلف ' : '⚠ Unverified: differs ') + (Math.abs((m.gap || 0) * 100)).toFixed(1) + '%' + (ar ? ' عن مصدر ثانٍ' : ' vs a 2nd source'), 'bad', ar ? 'آخر إغلاق يومي لم يتأكد من مصدر ثانٍ' : 'The last daily close is not confirmed by a second source');
   else badge = chip(ar ? '⚠ غير مُتحقَّق منه مع مصدر ثانٍ' : '⚠ Not checked vs a 2nd source', 'warn', ar ? 'لم يتأكد الإغلاق من مصدر ثانٍ' : 'Close not confirmed by a second source');
