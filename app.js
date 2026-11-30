@@ -10,7 +10,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem('egx.' + k
 
 /* ---------------- i18n ---------------- */
 const I18N = {
-  ar: { picks: 'اختيارات', opp: 'فرص', search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
+  ar: { fv: 'قيمة عادلة ⚗', picks: 'اختيارات', opp: 'فرص', search: 'ابحث عن سهم (COMI)', log: 'لوغاريتمي', indicators: 'المؤشرات', script: 'سكربت', stats: 'إحصائيات', drawings: 'الرسومات', fav: '★ المفضلة', screener: 'الماسح',
     add: 'إضافة', compare: 'مقارنة / نسبة سهم لسهم آخر', cmpPh: 'رمز السهم الثاني (مثال ETEL)', apply: 'تطبيق', cmpHint: 'بيرسم النسبة (سعر السهم ÷ سعر السهم التاني) في نافذة جديدة، وبيحسب الارتباط في الإحصائيات.',
     load: 'تحميل', run: 'تشغيل', save: 'حفظ', clearOut: 'مسح', autorun: 'تشغيل تلقائي', apiTitle: 'توثيق واجهة السكربت',
     undo: 'تراجع', clearAll: 'مسح الكل', drawHint: 'اختار أداة من الشريط الجانبي واضغط نقطتين على الشارت. اضغط على رسمة لتحديدها ثم Delete لمسحها. Esc للإلغاء.',
@@ -21,7 +21,7 @@ const I18N = {
     noIntra: 'لا توجد بيانات داخل اليوم لهذا السهم', alerts: 'تنبيهات', aboutTxt: 'الرسوم البيانية بواسطة', tf: { '15m': '15 دقيقة', '1h': 'ساعة', '2h': 'ساعتان', '3h': '3 ساعات', '4h': '4 ساعات', D: 'يوم', W: 'أسبوع', M: 'شهر', Q: 'ربع', Y: 'سنة' }, types: { candle: 'شموع', bar: 'أعمدة', line: 'خط', area: 'مساحة' },
     stat: { last: 'آخر سعر', date: 'آخر تاريخ بيانات', since: 'أول تاريخ بيانات', d1: 'يومي', w1: 'أسبوع (5 جلسات)', m1: 'شهر (21)', m3: '3 شهور (63)', m6: '6 شهور (126)', y1: 'سنة (252)', ytd: 'منذ بداية السنة', hi: 'أعلى سعر 52 أسبوع', lo: 'أقل سعر 52 أسبوع', fromHi: 'البعد عن القمة', fromLo: 'البعد عن القاع', avgVol: 'متوسط الحجم 30 يوم', turn: 'متوسط قيمة التداول 30 يوم (جنيه)', vol: 'التذبذب السنوي', dd: 'أقصى تراجع (سنة)', rsi: 'RSI(14)', atr: 'ATR(14) كنسبة', trend: 'الاتجاه', up: 'صاعد (50 > 200)', down: 'هابط (50 < 200)', ratio: 'النسبة الحالية', ratioPct: 'مكان النسبة في آخر سنة', corr: 'الارتباط (60 جلسة)', corr1: 'الارتباط (سنة)', cmp: 'مقارنة مع', note: 'مفيش نسب مالية (P/E مثلاً) في المصدر المجاني. تقدر تحسب أي نسبة سعرية بالسكربت.' },
     cols: { sym: 'الرمز', trend: 'الاتجاه' }, filters: ['الكل', 'RSI أقل من 30', 'RSI أكبر من 70', 'قريب من القمة (أقل من 5%)', 'صاعد (50>200)', 'هابط (50<200)', 'المفضلة فقط ★'] },
-  en: { picks: 'Picks', opp: 'Opportunities', search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
+  en: { fv: 'Fair value ⚗', picks: 'Picks', opp: 'Opportunities', search: 'Search symbol (COMI)', log: 'Log', indicators: 'Indicators', script: 'Script', stats: 'Stats', drawings: 'Drawings', fav: '★ Favorites', screener: 'Screener',
     add: 'Add', compare: 'Compare / ratio to another stock', cmpPh: 'Second symbol (e.g. ETEL)', apply: 'Apply', cmpHint: 'Plots price ratio (this ÷ other) in its own pane and adds correlation to Stats.',
     load: 'Load', run: 'Run', save: 'Save', clearOut: 'Clear', autorun: 'Auto-run', apiTitle: 'Script API reference',
     undo: 'Undo', clearAll: 'Clear all', drawHint: 'Pick a tool on the left and click two points on the chart. Click a drawing to select it, Delete removes it. Esc cancels.',
@@ -369,7 +369,7 @@ $('#rangeSel').onchange = (e) => { S.range = +e.target.value; store.set('range',
 $('#logScale').checked = S.log; $('#logScale').onchange = (e) => { S.log = e.target.checked; store.set('log', S.log); chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal }); redrawSoon(); };
 chart.priceScale('right').applyOptions({ mode: S.log ? LW.PriceScaleMode.Logarithmic : LW.PriceScaleMode.Normal });
 $('#langBtn').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; store.set('lang', lang); applyLang(); };
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); if (b.dataset.tab === 'opp') renderOpp(); if (b.dataset.tab === 'picks') renderPicks(); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab); if (b.dataset.tab === 'stats') renderStats(); if (b.dataset.tab === 'fav') renderFav(); if (b.dataset.tab === 'opp') renderOpp(); if (b.dataset.tab === 'fv') renderFV(); if (b.dataset.tab === 'picks') renderPicks(); });
 $('#cmpBtn').onclick = async () => { const id = $('#cmpInput').value.toUpperCase().trim(); if (!symMap[id]) return; S.cmp = id; S.cmpDaily = await loadDaily(id); rebuildExtras(); renderStats(); };
 $('#cmpClr').onclick = () => { S.cmp = null; S.cmpDaily = null; $('#cmpInput').value = ''; rebuildExtras(); renderStats(); };
 
@@ -1039,7 +1039,7 @@ async function pollDirect() {
     window.EGX_LIVE = { fetched: new Date().toISOString(), rows: { ...oldRows, ...rows }, direct: true }; DIRECT.at = nw;
     const nn = rows[S.sym]; if (S.sym && nn && (!old || old[4] !== nn[4] || old[2] !== nn[2] || old[3] !== nn[3] || old[5] !== nn[5])) { delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); }
     if (document.getElementById('tab-picks') && !$('#tab-picks').hidden) renderPicks();
-    for (const [t, f] of [['fav', renderFav], ['scr', () => scrRows && renderScreener()], ['opp', renderOpp], ['stats', renderStats]]) { try { const e = document.getElementById('tab-' + t); if (e && !e.hidden) f(); } catch { } }
+    for (const [t, f] of [['fav', renderFav], ['scr', () => scrRows && renderScreener()], ['opp', renderOpp], ['fv', () => FV && renderFV()], ['stats', renderStats]]) { try { const e = document.getElementById('tab-' + t); if (e && !e.hidden) f(); } catch { } }
   } catch { }
 }
 setTimeout(pollDirect, 2500); setInterval(pollDirect, 30000);
@@ -1175,3 +1175,53 @@ function renderOpp() {
   if (!E.length && !W.length) box.append(el('div', { class: 'hint' }, ar ? 'مفيش فرص واضحة النهاردة' : 'No clear opportunities today'));
 }
 window.__dbg = { favRow, statsFor, ovl, get S() { return S; } };
+
+/* ---------------- fair value (experimental, separate from Picks and rules) ---------------- */
+let FV = null, FVQ = '', FVF = 0, FVS = { k: 'gap', d: 1 };
+const FV_PEERS = 5, FV_MAXAGE = 200, FV_RATIO = 2;
+async function loadFV() {
+  if (FV) return FV;
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+  const r = await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ columns: ['name', 'earnings_per_share_basic_ttm', 'book_value_per_share_fq', 'fiscal_period_end_fq', 'fundamental_currency_code', 'sector'], range: [0, 1000] }), signal: ctl.signal }); clearTimeout(to);
+  const j = await r.json(); if (!j || !Array.isArray(j.data) || j.data.length < 100) throw new Error('fv');
+  const now = Date.now() / 1000, med = (a) => { a = a.slice().sort((p, q) => p - q); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+  const rows = j.data.map(d => { const [id, eps, bv, fe, cur, sec] = d.d; return { id, eps, bv, fe, cur, sec }; }).filter(x => symMap[x.id]);
+  rows.forEach(x => {
+    const f = favRow(x.id); x.px = f ? f.last : null; x.date = x.fe ? new Date(x.fe * 1000).toISOString().slice(0, 10) : null;
+    x.why = x.eps == null || x.bv == null || !x.fe ? 'noeps' : x.cur !== 'EGP' ? 'cur' : (now - x.fe) / 86400 > FV_MAXAGE ? 'stale' : !(x.eps > 0) ? 'loss' : !(x.bv > 0) ? 'bv' : !(x.px > 0) ? 'nopx' : !x.sec ? 'sec' : (x.px / x.eps < 1.5 || x.px / x.eps > 80 || x.px / x.bv < 0.1 || x.px / x.bv > 15) ? 'unit' : null;
+  });
+  const ok = rows.filter(x => !x.why);
+  ok.forEach(x => {
+    const peers = ok.filter(y => y.sec === x.sec && y.id !== x.id).map(y => y.px / y.eps);
+    if (peers.length < FV_PEERS) { x.why = 'peers'; return; }
+    x.pe = med(peers); x.np = peers.length; x.G = Math.sqrt(22.5 * x.eps * x.bv); x.E = x.eps * x.pe;
+    if (Math.max(x.G, x.E) / Math.min(x.G, x.E) > FV_RATIO) x.why = 'dis';
+  });
+  FV = rows; return FV;
+}
+function fvCalc(x) {
+  const o = { id: x.id, px: x.px, x };
+  if (x.why) { o.v = 'none'; o.why = x.why; return o; }
+  o.lo = Math.min(x.G, x.E); o.hi = Math.max(x.G, x.E); o.mid = (o.lo + o.hi) / 2; o.gap = x.px / o.mid - 1;
+  o.v = x.px < o.lo ? 'cheap' : x.px > o.hi ? 'exp' : 'fair'; return o;
+}
+function renderFV() {
+  const box = $('#fvBox'), ar = lang === 'ar'; box.innerHTML = '';
+  box.append(el('div', { class: 'hint', style: 'border:1px solid var(--mut);padding:6px;margin-bottom:8px' }, ar ? '⚗ تجريبي. ده تقدير بنموذج حسابي، مش سعر اتأكد من السوق، ومش إشارة ومش نصيحة. بيتحسب بس لما تكون كل المدخلات حقيقية ومنشورة: ربحية السهم لآخر 12 شهر والقيمة الدفترية من آخر ميزانية ربع سنوية (لا أقدم من 200 يوم) بالجنيه، ومعاهم 5 أسهم على الأقل من نفس القطاع. لو الطريقتين (جراهام ومكرر القطاع) اختلفوا أكتر من الضعف، أو أي مدخل ناقص أو قديم أو خسارة، بيظهر "لا يوجد تقدير". مفيش أي رقم بيتملى بالافتراض. مفصول عن الاختيارات ومش داخل في أي قاعدة.' : '⚗ Experimental. This is a model estimate, not a market-proven price, not a signal and not advice. It is computed only when every input is real and reported: earnings per share for the last 12 months and book value per share from the latest quarterly balance sheet (no older than 200 days), in EGP, plus at least 5 other stocks in the same sector. If the two methods (Graham number and sector P/E) differ by more than 2x, or any input is missing, stale or a loss, it shows "No estimate". No number is ever filled by assumption. Kept separate from Picks and used by no rule.'));
+  if (!FV) { box.append(el('div', { class: 'hint' }, ar ? 'بحمّل بيانات الأرباح…' : 'Loading fundamentals…')); loadFV().then(() => { if (!$('#tab-fv').hidden) renderFV(); }).catch(() => { box.append(el('div', { class: 'hint' }, ar ? 'تعذر تحميل بيانات الأرباح الآن.' : 'Could not load fundamentals right now.')); }); return; }
+  const all = FV.map(fvCalc), cov = all.filter(o => o.v !== 'none');
+  const names = ar ? { cheap: 'السعر أقل من النطاق', fair: 'داخل النطاق', exp: 'السعر أعلى من النطاق', none: 'لا يوجد تقدير' } : { cheap: 'Price below range', fair: 'In range', exp: 'Price above range', none: 'No estimate' };
+  const why = ar ? { noeps: 'مفيش أرباح منشورة', cur: 'عملة غير الجنيه', stale: 'بيانات قديمة', loss: 'خسارة', bv: 'قيمة دفترية غير موجبة', nopx: 'مفيش سعر', sec: 'مفيش قطاع', peers: 'أسهم القطاع قليلة', unit: 'السعر والأرباح مش متطابقين (عملة أو فئة أسهم مختلفة)', dis: 'الطريقتين مختلفتين أكتر من الضعف' } : { noeps: 'No reported earnings', cur: 'Not in EGP', stale: 'Data too old', loss: 'Loss-making', bv: 'Book value not positive', nopx: 'No price', sec: 'No sector', peers: 'Too few sector peers', unit: 'Price and earnings do not match (different currency or share class)', dis: 'Methods differ by more than 2x' };
+  const sel = el('select', {}, [ar ? 'الكل' : 'All', names.cheap, names.fair, names.exp, names.none].map((t, i) => el('option', { value: i }, t))); sel.value = FVF; sel.onchange = (e) => { FVF = +e.target.value; renderFV(); };
+  const inp = el('input', { type: 'text', placeholder: ar ? 'بحث' : 'Search', value: FVQ }); inp.oninput = (e) => { FVQ = e.target.value.toUpperCase().trim(); renderFV(); const n = $('#fvBox input'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+  const key = ['', 'cheap', 'fair', 'exp', 'none'][FVF];
+  let rows = all.filter(o => (!key || o.v === key) && (!FVQ || o.id.includes(FVQ)));
+  rows.sort((a, b) => { const x = a[FVS.k], y = b[FVS.k]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * FVS.d; });
+  box.append(el('div', { class: 'row' }, sel, inp), el('div', { class: 'hint' }, (ar ? 'عندها تقدير: ' : 'With an estimate: ') + cov.length + ' / ' + all.length + ' · ' + names.cheap + ' ' + cov.filter(o => o.v === 'cheap').length + ' · ' + names.fair + ' ' + cov.filter(o => o.v === 'fair').length + ' · ' + names.exp + ' ' + cov.filter(o => o.v === 'exp').length));
+  const th = [['id', ar ? 'الرمز' : 'Symbol'], ['px', ar ? 'السعر' : 'Price'], ['mid', ar ? 'السعر العادل (النطاق)' : 'Fair price (range)'], ['gap', ar ? 'الفرق' : 'Gap'], ['v', ar ? 'الحالة' : 'Status']].map(([k, n]) => el('th', { onclick: () => { FVS = { k, d: FVS.k === k ? -FVS.d : 1 }; renderFV(); } }, n));
+  const trs = rows.map(o => { const x = o.x, inputs = x.eps != null && x.bv != null ? 'EPS(12m) ' + fmt(x.eps) + ' · BV ' + fmt(x.bv) + (x.date ? ' · ' + (ar ? 'حتى ' : 'to ') + x.date : '') : '';
+    const tip = o.v === 'none' ? inputs : inputs + ' · Graham ' + fmt(x.G) + ' · P/E×EPS ' + fmt(x.E) + ' (P/E ' + fmt(x.pe, 1) + ', ' + x.np + (ar ? ' سهم من القطاع' : ' sector peers') + ')';
+    return el('tr', { class: 'clk', title: tip, onclick: () => { setSymbol(o.id); hidePanel(); } }, el('td', {}, el('span', {}, o.id, inputs ? el('br') : '', inputs ? el('small', { style: 'color:var(--mut);font-size:9px' }, inputs) : '')), el('td', { class: 'n' }, fmt(o.px)),
+      el('td', { class: 'n' }, o.v === 'none' ? '–' : el('span', {}, el('b', {}, fmt(o.mid)), el('br'), el('small', { style: 'color:var(--mut);font-size:10px' }, fmt(o.lo) + '–' + fmt(o.hi)))), el('td', { class: 'n ' + (o.gap == null ? '' : o.gap < 0 ? 'u' : 'd') }, o.gap == null ? '–' : pct(o.gap)), el('td', {}, o.v === 'none' ? (names.none + ': ' + (why[o.why] || '')) : names[o.v])); });
+  box.append(el('table', {}, el('thead', {}, el('tr', {}, th)), el('tbody', {}, trs)), el('div', { class: 'hint' }, ar ? 'السعر العادل = منتصف نتيجة طريقتين: رقم جراهام (جذر 22.5 × الربحية × القيمة الدفترية) وربحية السهم × متوسط مكرر ربحية القطاع (من باقي أسهم القطاع، بدون السهم نفسه). الفرق = السعر مقابل السعر العادل (سالب = أقل من العادل). بيانات الربحية والميزانية بتتحدث ربع سنوي وتاريخها ظاهر تحت الرمز.' : 'Fair price = the middle of two methods: the Graham number (square root of 22.5 x EPS x book value) and EPS x the median P/E of the sector (other stocks in the sector, excluding the stock itself). Gap = price vs fair price (negative = below fair). Earnings and balance sheet data update quarterly and its date is shown under the symbol.'));
+}
