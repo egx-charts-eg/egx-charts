@@ -1017,7 +1017,31 @@ async function checkAlerts(fresh) {
 }
 setInterval(() => checkAlerts(true), 300000);
 // While a session is running, pick up the in-session refresh without a reload (the job redeploys about every 20 minutes).
-setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
+// Direct live bars: the page asks the delayed data service for today's bars every 60 s (about 15 minutes behind the market) and overlays them on the deployed data.
+// If the call fails, the last deployed bars stay (data/live.js). Rows are accepted only when they are today's Cairo session, have a real trade and a consistent range.
+const DIRECT = { at: 0 };
+async function pollDirect() {
+  try {
+    if (document.hidden || !location.protocol.startsWith('http')) return;
+    const fz = (t, o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', ...o }).formatToParts(new Date(t)).reduce((a, x) => (a[x.type] = x.value, a), {});
+    const nw = Date.now(), c = fz(nw, { weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const mins = +c.hour * 60 + +c.minute; if (!['Sun', 'Mon', 'Tue', 'Wed', 'Thu'].includes(c.weekday) || mins < 10 * 60 + 5 || mins > 15 * 60 + 30) return;
+    const today = `${c.year}-${c.month}-${c.day}`;
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+    const r = await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ columns: ['name', 'open', 'high', 'low', 'close', 'volume', 'time'], range: [0, 1000] }), cache: 'no-store', signal: ctl.signal }); clearTimeout(to);
+    if (!r.ok) return; const j = await r.json(); if (!j || !Array.isArray(j.data) || j.data.length < 100) return;
+    const dt = fz(nw - 15 * 60000, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); let hhmm = `${dt.hour}:${dt.minute}`; if (hhmm > '14:30') hhmm = '14:30';
+    const known = new Set((window.EGX_SYMBOLS || []).map(m => m.id)), rows = {};
+    for (const d of j.data) { const [n, o, h, l, cl, v, t] = d.d; if (!known.has(n) || !(o > 0 && h > 0 && l > 0 && cl > 0 && v > 0 && t > 0) || h < l || cl > h * 1.0000001 || cl < l * 0.9999999) continue; const k = fz(t * 1000, { year: 'numeric', month: '2-digit', day: '2-digit' }); if (`${k.year}-${k.month}-${k.day}` !== today) continue; rows[n] = [today, o, h, l, cl, v, hhmm]; }
+    if (Object.keys(rows).length < 20) return;
+    const old = window.EGX_LIVE && window.EGX_LIVE.rows && window.EGX_LIVE.rows[S.sym], oldRows = (window.EGX_LIVE && window.EGX_LIVE.rows) || {};
+    window.EGX_LIVE = { fetched: new Date().toISOString(), rows: { ...oldRows, ...rows }, direct: true }; DIRECT.at = nw;
+    const nn = rows[S.sym]; if (S.sym && nn && (!old || old[4] !== nn[4] || old[2] !== nn[2] || old[3] !== nn[3] || old[5] !== nn[5])) { delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); }
+    if (document.getElementById('tab-picks') && !$('#tab-picks').hidden) renderPicks();
+  } catch { }
+}
+setTimeout(pollDirect, 2500); setInterval(pollDirect, 60000);
+setInterval(async () => { try { if (document.hidden || !location.protocol.startsWith('http')) return; if (Date.now() - DIRECT.at < 300000) { await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); return; } const before = window.EGX_LIVE && window.EGX_LIVE.fetched; await loadFresh('data/live.js'); await loadFresh('data/scan.js'); await loadFresh('data/picks.js'); if (!$('#tab-picks').hidden) renderPicks(); const nw = window.EGX_LIVE && window.EGX_LIVE.fetched; if (nw && nw !== before) { if (S.sym) delete (window.EGX_INTRA || {})[S.sym]; await setSymbol(S.sym, true); } } catch { } }, 240000);
 
 /* ---------------- boot ---------------- */
 applyLang(); labelsIO(); buildAlertsUI();
