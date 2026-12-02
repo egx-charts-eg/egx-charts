@@ -99,6 +99,7 @@ async function daily(tk, tvb) {
   const x = j?.chart?.result?.[0]; if (!x?.timestamp || x.timestamp.length < 30) return null; const q = x.indicators.quote[0], m = new Map();
   x.timestamp.forEach((t, i) => { if (q.close[i] == null || q.open[i] == null) return; const d = cairoDate(t); m.set(d, [d, r3(q.open[i]), r3(q.high[i]), r3(q.low[i]), r3(q.close[i]), q.volume[i] || 0]); });
   let tvfill = null; if (tvb && !SESSION) { const ly = [...m.keys()].sort().pop(); if (ly && tvb.date === TVMAIN && tvb.date > ly && tvb.date <= todayCairo) { m.set(tvb.date, [tvb.date, r3(tvb.o), r3(tvb.h), r3(tvb.l), r3(tvb.c), tvb.v]); tvfill = tvb.date; } }
+  if (tvb && SESSION && PREVD) { const ly = [...m.keys()].sort().pop(), L = ly && m.get(ly), tb = TVB1[tk]; if (L && ly < PREVD && tb && !(L[4] === tb.c && L[1] === tb.o && L[2] === tb.h && L[3] === tb.l)) { m.set(PREVD, [PREVD, r3(tb.o), r3(tb.h), r3(tb.l), r3(tb.c), tb.v]); tvfill = PREVD; } }
   const U1 = U.find(z => z.id === tk), sk = U1 && U1.skip; // known-bad window (e.g. rights-issue adjusted bars from the data source): dropped, shown as a gap
   const rr = clean([...m.values()].filter(r => !(SESSION && r[0] >= todayCairo)).filter(r => !(sk && r[0] >= sk[0] && r[0] <= sk[1])).sort((a, b) => a[0] < b[0] ? -1 : 1), CS); const sp = fitSplits(rr, getSplits(x)); return { rows: rr, src: 'daily', splits: sp, divs: divFactors(x, rr, sp), tvfill };
 }
@@ -137,6 +138,19 @@ if (canFill && !only.length) {
   }
   console.log('second source day bars', Object.keys(TVB).length, 'ok', TVOK);
 }
+// While the session is open Yahoo's daily row for the previous session can still be missing (and the bars filled after the close are rebuilt on every run): the second source's previous-session bar fills it, verified below.
+const TVB1 = {}; let PREVD = null;
+if (SESSION && !only.length) {
+  PREVD = (() => { const t = new Date(todayCairo + 'T12:00:00Z'); do { t.setUTCDate(t.getUTCDate() - 1); } while ([5, 6].includes(t.getUTCDay())); return t.toISOString().slice(0, 10); })();
+  for (let a = 0; a < 3 && !Object.keys(TVB1).length; a++) {
+    try {
+      const j = await (await fetch('https://scanner.tradingview.com/egypt/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'Mozilla/5.0' }, body: JSON.stringify({ columns: ['name', 'open[1]', 'high[1]', 'low[1]', 'close[1]', 'volume[1]'], range: [0, 1000] }) })).json();
+      for (const d of j.data || []) { const [n, o, h, l, c, v] = d.d; if (o > 0 && h > 0 && l > 0 && c > 0 && v > 0 && h >= l) TVB1[n] = { o, h, l, c, v }; }
+    } catch (e) { console.log('tv previous-session attempt', a + 1, 'failed:', e.message); }
+  }
+  if (Object.keys(TVB1).length < 100) { for (const k of Object.keys(TVB1)) delete TVB1[k]; PREVD = null; }
+  console.log('second source previous-session bars', Object.keys(TVB1).length, 'for', PREVD);
+}
 const TVDATES = {}; for (const b of Object.values(TVB)) TVDATES[b.date] = (TVDATES[b.date] || 0) + 1;
 const TVMAIN = Object.entries(TVDATES).sort((a, b) => b[1] - a[1])[0]?.[0] || null; // only the newest common session day is used; stragglers with older bars are ignored
 console.log('second source bar dates', JSON.stringify(TVDATES), 'main', TVMAIN, 'canFill', canFill);
@@ -147,7 +161,9 @@ async function tvVerify(res, isin) {
   res.tvok = false; if (!isin) return;
   const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${isin}?range=1d&interval=60m`);
   const mt = j?.chart?.result?.[0]?.meta; if (!mt || !(mt.regularMarketPrice > 0) || !mt.regularMarketTime) return;
-  res.tvp = r3(mt.regularMarketPrice); const L = res.rows[res.rows.length - 1];
+  const L = res.rows[res.rows.length - 1];
+  if (SESSION) { const cp = r3(mt.chartPreviousClose); res.tvp = cp; res.tvok = cp > 0 && L[0] === PREVD && Math.abs(L[4] / cp - 1) <= 0.005; return; }
+  res.tvp = r3(mt.regularMarketPrice);
   res.tvok = cairoDate(mt.regularMarketTime) === L[0] && Math.abs(L[4] / res.tvp - 1) <= 0.005;
 }
 const TVDIFF = [];
@@ -157,7 +173,7 @@ async function worker() {
     const u = U[idx++]; const file = new URL(u.id + '.js', out);
     let res = null;
     if (only.length && !only.includes(u.id)) { if (fs.existsSync(file)) { const m = fs.readFileSync(file, 'utf8').match(/"src":"(\w+)"/); res = { keep: true, src: m ? m[1] : 'daily' }; } }
-    else { res = u.daily ? await daily(u.id, TVB[u.id]) : null; if (!res && u.isin) res = await derived(u.isin); if (res && res.tvfill) await tvVerify(res, u.isin); else await fixLastClose(res, u.isin); }
+    else { res = u.daily ? await daily(u.id, TVB[u.id] || TVB1[u.id]) : null; if (!res && u.isin) res = await derived(u.isin); if (res && res.tvfill) await tvVerify(res, u.isin); else await fixLastClose(res, u.isin); }
     if (res && !res.keep) { fs.writeFileSync(file, `window.EGX_DATA=window.EGX_DATA||{};window.EGX_DATA[${JSON.stringify(u.id)}]=${JSON.stringify({ currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] })};`); res = { src: res.src, last: res.rows.length ? res.rows[res.rows.length - 1] : null, splits: res.splits, fix: res.fix, tvfill: res.tvfill, tvok: res.tvok, tvp: res.tvp, full: res.fix != null ? { currency: 'EGP', src: res.src, rows: res.rows, splits: res.splits || [], divs: res.divs || [] } : null }; }
     results.set(u.id, res);
     await new Promise(r => setTimeout(r, 120));
